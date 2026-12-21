@@ -230,6 +230,10 @@ export type AdminConfigFacialRecognitionDto = {
     minScore: number;
     /** Name of the model to use */
     modelName: string;
+    /** Scale of the preview used for tiled detection (1 = full resolution, lower is faster) */
+    tileScale: number;
+    /** Also detect faces on overlapping tiles of the preview, which finds more small faces but takes longer */
+    tiledDetection: boolean;
 };
 export type AdminConfigOcrDto = {
     /** Whether the task is enabled */

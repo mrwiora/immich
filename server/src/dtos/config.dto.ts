@@ -272,6 +272,15 @@ const AdminConfigSchemaWithVisibility = z
             .max(1)
             .describe('Minimum confidence score for face detection')
             .meta({ format: 'double' }),
+          tiledDetection: configBool.describe(
+            'Also detect faces on overlapping tiles of the preview, which finds more small faces but takes longer',
+          ),
+          tileScale: z
+            .number()
+            .min(0.25)
+            .max(1)
+            .describe('Scale of the preview used for tiled detection (1 = full resolution, lower is faster)')
+            .meta({ format: 'double' }),
           maxDistance: z
             .number()
             .min(0.1)
@@ -788,6 +797,8 @@ export const defaults = Object.freeze<SystemConfig>({
       enabled: true,
       modelName: 'buffalo_l',
       minScore: 0.7,
+      tiledDetection: false,
+      tileScale: 1,
       maxDistance: 0.5,
       minFaces: 3,
     },
