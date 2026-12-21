@@ -60,7 +60,7 @@ For example, a YOLO detector: `{"family": "yolo"}`.
 
 `mean` and `std` only apply to models that take float input. Immich's own models take the raw 8-bit image and normalize it inside the model.
 
-The `scripts/face_model_repo.py` script in the machine learning service packages ONNX models into this layout, writes the `model.json` and can try the result on an image before you upload it with `hf upload <owner>/<repository> <directory>`.
+See the [custom face models guide](/guides/custom-face-models) for models that are known to work and how to compare them. The `scripts/face_model_repo.py` script in the machine learning service packages ONNX models into this layout, writes the `model.json` and can try the result on an image before you upload it with `hf upload <owner>/<repository> <directory>`.
 
 ## How facial recognition works
 
