@@ -11,7 +11,13 @@ import {
 import { get, isArray, isDate, isEmpty, isObject, orderBy, unset } from 'lodash-es';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { CLIP_MODEL_INFO, JOBS_ASSET_PAGINATION_SIZE, endpointTags, serverVersion } from 'src/constants.js';
+import {
+  CLIP_MODEL_INFO,
+  FACIAL_RECOGNITION_MODELS,
+  JOBS_ASSET_PAGINATION_SIZE,
+  endpointTags,
+  serverVersion,
+} from 'src/constants.js';
 import { extraModels } from 'src/decorators.js';
 import { SystemConfig } from 'src/dtos/config.dto.js';
 import { ValidationErrorResponseDto } from 'src/dtos/validation-error.dto.js';
@@ -159,6 +165,9 @@ export function getCLIPModelInfo(modelName: string) {
 
   return modelInfo;
 }
+
+export const isFacialRecognitionModelSupported = (modelName: string) =>
+  FACIAL_RECOGNITION_MODELS.includes(cleanModelName(modelName)) || /^[\w.-]+\/[\w.-]+$/.test(modelName);
 
 const canonicalize = (document: OpenAPIObject): OpenAPIObject => {
   for (const path of Object.values(document.paths)) {

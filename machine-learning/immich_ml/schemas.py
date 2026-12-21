@@ -44,6 +44,7 @@ class ModelSource(StrEnum):
     MCLIP = "mclip"
     OPENCLIP = "openclip"
     PADDLE = "paddle"
+    HUGGINGFACE = "huggingface"
 
 
 class ModelOrganization(StrEnum):
