@@ -86,6 +86,9 @@ export class AssetFaceTable {
   @Column({ default: 0, type: 'integer' })
   boundingBoxY2!: Generated<number>;
 
+  @Column({ type: 'integer', nullable: true })
+  frameTimestamp!: number | null;
+
   @Column({ default: SourceType.MachineLearning, enum: asset_face_source_type })
   sourceType!: Generated<SourceType>;
 
