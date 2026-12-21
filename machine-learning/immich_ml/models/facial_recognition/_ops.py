@@ -1,7 +1,8 @@
 """
-Host-side geometry for the fused face models.
+Host-side geometry for the face models.
 
-The decode, NMS and Umeyama similarity are ports of insightface (Apache-2.0, https://github.com/deepinsight/insightface)
+The SCRFD decode, NMS and Umeyama similarity are ports of insightface
+(Apache-2.0, https://github.com/deepinsight/insightface)
 """
 
 from functools import lru_cache
@@ -27,27 +28,80 @@ ARCFACE_DST = np.array(
 )
 
 
-@lru_cache(maxsize=len(DET_STRIDES))
-def _anchor_centers(size: int, stride: int) -> NDArray[np.float32]:
+@lru_cache(maxsize=16)
+def _anchor_centers(size: int, stride: int, anchors: int = ANCHORS_PER_CELL) -> NDArray[np.float32]:
     ys, xs = np.mgrid[: size // stride, : size // stride]
     centers = np.stack([xs, ys], axis=-1, dtype=np.float32).reshape(-1, 2) * stride
-    return np.repeat(centers, ANCHORS_PER_CELL, axis=0)
+    return np.repeat(centers, anchors, axis=0)
 
 
 def decode_scrfd(
-    heads: list[NDArray[np.float32]], size: int = DET_SIZE
+    heads: list[NDArray[np.float32]],
+    size: int = DET_SIZE,
+    strides: tuple[int, ...] = DET_STRIDES,
+    anchors: int = ANCHORS_PER_CELL,
 ) -> tuple[NDArray[np.float32], NDArray[np.float32], NDArray[np.float32]]:
     heads = [ensure_dims(head, 4) for head in heads]
     scores, boxes, kps = [], [], []
-    for level, stride in enumerate(DET_STRIDES):
-        centers = _anchor_centers(size, stride)
-        distance = heads[level + len(DET_STRIDES)][0] * stride
-        offsets = heads[level + 2 * len(DET_STRIDES)][0] * stride
+    for level, stride in enumerate(strides):
+        centers = _anchor_centers(size, stride, anchors)
+        distance = heads[level + len(strides)][0] * stride
+        offsets = heads[level + 2 * len(strides)][0] * stride
         scores.append(heads[level][0].squeeze(-1))
         boxes.append(np.concatenate([centers[None] - distance[:, :, :2], centers[None] + distance[:, :, 2:]], axis=2))
         kps.append(np.tile(centers, offsets.shape[2] // 2) + offsets)
 
     return np.concatenate(scores, axis=1), np.concatenate(boxes, axis=1), np.concatenate(kps, axis=1)
+
+
+def decode_yolo(
+    heads: list[NDArray[np.float32]], strides: tuple[int, ...] = DET_STRIDES
+) -> tuple[NDArray[np.float32], NDArray[np.float32], NDArray[np.float32]]:
+    if len(heads) > 1:
+        return _decode_yolo_maps(heads, strides)
+
+    output = ensure_dims(heads[0], 3)[0]
+    if output.shape[0] < output.shape[1]:
+        output = output.T
+    if output.shape[1] != 20:
+        raise ValueError(f"Expected 20 values per YOLO face candidate, got {output.shape[1]}")
+
+    centers, sizes = output[:, :2], output[:, 2:4] / 2
+    boxes = np.concatenate([centers - sizes, centers + sizes], axis=1)
+    kps = output[:, 5:].reshape(-1, 5, 3)[:, :, :2].reshape(-1, 10)
+    return output[None, :, 4], boxes[None], kps[None]
+
+
+def _decode_yolo_maps(
+    heads: list[NDArray[np.float32]], strides: tuple[int, ...]
+) -> tuple[NDArray[np.float32], NDArray[np.float32], NDArray[np.float32]]:
+    if len(heads) != len(strides):
+        raise ValueError(f"Expected one YOLO feature map per stride {strides}, got {len(heads)}")
+
+    scores, boxes, kps = [], [], []
+    for head, stride in zip(heads, strides):
+        channels, height, width = ensure_dims(head, 4)[0].shape
+        reg_max = (channels - 16) // 4
+        if channels != 4 * reg_max + 16:
+            raise ValueError(f"Expected 4 * reg_max + 16 channels per YOLO feature map, got {channels}")
+        pred = head.reshape(channels, -1).T
+        ys, xs = np.mgrid[:height, :width]
+        grid = np.stack([xs.ravel(), ys.ravel()], axis=1).astype(np.float32)
+
+        logits = pred[:, : 4 * reg_max].reshape(-1, 4, reg_max)
+        weights = np.exp(logits - logits.max(axis=-1, keepdims=True))
+        distance = (weights / weights.sum(axis=-1, keepdims=True)) @ np.arange(reg_max, dtype=np.float32)
+        centers = grid + 0.5
+        boxes.append(np.concatenate([centers - distance[:, :2], centers + distance[:, 2:]], axis=1) * stride)
+        scores.append(1 / (1 + np.exp(-pred[:, 4 * reg_max])))
+        points = pred[:, 4 * reg_max + 1 :].reshape(-1, 5, 3)[:, :, :2]
+        kps.append(((points * 2 + grid[:, None]) * stride).reshape(-1, 10))
+
+    return (
+        np.concatenate(scores, dtype=np.float32)[None],
+        np.concatenate(boxes, dtype=np.float32)[None],
+        np.concatenate(kps, dtype=np.float32)[None],
+    )
 
 
 def nms(boxes: NDArray[np.float32], scores: NDArray[np.float32], threshold: float = 0.4) -> NDArray[np.intp]:
@@ -70,4 +124,5 @@ def umeyama(src: NDArray[np.float32], dst: NDArray[np.float32]) -> NDArray[np.fl
 
 
 def align_face(image: NDArray[np.uint8], kps: NDArray[np.float32], crop: NDArray[np.uint8]) -> None:
-    cv2.warpAffine(image, umeyama(kps, ARCFACE_DST), (ALIGNED_SIZE, ALIGNED_SIZE), dst=crop)
+    size = crop.shape[0]
+    cv2.warpAffine(image, umeyama(kps, ARCFACE_DST * (size / ALIGNED_SIZE)), (size, size), dst=crop)
