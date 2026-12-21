@@ -235,6 +235,32 @@
               config.machineLearning.facialRecognition.minScore}
           />
 
+          <SettingSwitch
+            title={$t('admin.machine_learning_tiled_face_detection')}
+            subtitle={$t('admin.machine_learning_tiled_face_detection_description')}
+            key="machineLearning.facialRecognition.tiledDetection"
+            bind:checked={configToEdit.machineLearning.facialRecognition.tiledDetection}
+            disabled={!configToEdit.machineLearning.enabled || !configToEdit.machineLearning.facialRecognition.enabled}
+            isEdited={configToEdit.machineLearning.facialRecognition.tiledDetection !==
+              config.machineLearning.facialRecognition.tiledDetection}
+          />
+
+          <SettingInputField
+            inputType={SettingInputFieldType.NUMBER}
+            label={$t('admin.machine_learning_tile_scale')}
+            description={$t('admin.machine_learning_tile_scale_description')}
+            key="machineLearning.facialRecognition.tileScale"
+            bind:value={configToEdit.machineLearning.facialRecognition.tileScale}
+            step="0.01"
+            min={0.25}
+            max={1}
+            disabled={!configToEdit.machineLearning.enabled ||
+              !configToEdit.machineLearning.facialRecognition.enabled ||
+              !configToEdit.machineLearning.facialRecognition.tiledDetection}
+            isEdited={configToEdit.machineLearning.facialRecognition.tileScale !==
+              config.machineLearning.facialRecognition.tileScale}
+          />
+
           <SettingInputField
             inputType={SettingInputFieldType.NUMBER}
             label={$t('admin.machine_learning_max_recognition_distance')}

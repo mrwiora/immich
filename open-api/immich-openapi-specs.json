@@ -20562,6 +20562,17 @@
           "modelName": {
             "description": "Name of the model to use",
             "type": "string"
+          },
+          "tileScale": {
+            "description": "Scale of the preview used for tiled detection (1 = full resolution, lower is faster)",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0.25,
+            "type": "number"
+          },
+          "tiledDetection": {
+            "description": "Also detect faces on overlapping tiles of the preview, which finds more small faces but takes longer",
+            "type": "boolean"
           }
         },
         "required": [
@@ -20569,7 +20580,9 @@
           "maxDistance",
           "minFaces",
           "minScore",
-          "modelName"
+          "modelName",
+          "tileScale",
+          "tiledDetection"
         ],
         "type": "object"
       },

@@ -1727,6 +1727,72 @@ class TestFaceRecognition:
         assert faces["boxes"].tolist() == [[v / 2 for v in expected_box(10, 10)]]
         assert np.allclose(faces["landmarks"][0], expected_landmarks(10, 10) / 2)
 
+    def test_detection_without_tiles_runs_one_pass(
+        self, stub_session: Callable[..., mock.Mock], mocker: MockerFixture
+    ) -> None:
+        mocker.patch.object(FaceDetector, "load")
+        face_detector = FaceDetector("buffalo_s", cache_dir="test_cache")
+        face_detector.session = stub_session((1, 3, 640, 640), outputs=make_scrfd_heads([]))
+
+        face_detector.predict(Image.new("RGB", (1280, 640)), options=FaceDetectionOptions(min_score=0.7))
+
+        face_detector.session.run.assert_called_once()
+
+    def test_detection_tiles_map_boxes_back_to_the_image(
+        self, stub_session: Callable[..., mock.Mock], mocker: MockerFixture
+    ) -> None:
+        mocker.patch.object(FaceDetector, "load")
+        face_detector = FaceDetector("buffalo_s", cache_dir="test_cache")
+        face_detector.session = stub_session((1, 3, 640, 640))
+        # 1280x640 with overlap 160: the whole-image pass, then tiles at x = 0, 480 and 640
+        face_detector.session.run.side_effect = [
+            make_scrfd_heads([]),
+            make_scrfd_heads([]),
+            make_scrfd_heads([(40, 40, 0.9)]),
+            make_scrfd_heads([]),
+        ]
+
+        faces = face_detector.predict(
+            Image.new("RGB", (1280, 640)), options=FaceDetectionOptions(min_score=0.7, tiled_detection=True)
+        )
+
+        assert face_detector.session.run.call_count == 4
+        assert faces["boxes"].tolist() == [[v + (480 if i % 2 == 0 else 0) for i, v in enumerate(expected_box(40, 40))]]
+        assert np.allclose(faces["landmarks"][0], expected_landmarks(40, 40) + [480, 0])
+
+    def test_detection_tiles_drop_faces_cut_by_an_inner_tile_border(
+        self, stub_session: Callable[..., mock.Mock], mocker: MockerFixture
+    ) -> None:
+        mocker.patch.object(FaceDetector, "load")
+        face_detector = FaceDetector("buffalo_s", cache_dir="test_cache")
+        face_detector.session = stub_session((1, 3, 640, 640))
+        face_detector.session.run.side_effect = [
+            make_scrfd_heads([]),
+            make_scrfd_heads([(78, 10, 0.9)]),  # crosses the right border of the first tile
+            make_scrfd_heads([(0, 10, 0.9)]),  # crosses the left border of the second tile
+            make_scrfd_heads([]),
+        ]
+
+        faces = face_detector.predict(
+            Image.new("RGB", (1280, 640)), options=FaceDetectionOptions(min_score=0.7, tiled_detection=True)
+        )
+
+        assert faces["boxes"].shape[0] == 0
+
+    def test_detection_tiles_skip_an_image_the_whole_pass_already_covers(
+        self, stub_session: Callable[..., mock.Mock], mocker: MockerFixture
+    ) -> None:
+        mocker.patch.object(FaceDetector, "load")
+        face_detector = FaceDetector("buffalo_s", cache_dir="test_cache")
+        face_detector.session = stub_session((1, 3, 640, 640), outputs=make_scrfd_heads([(10, 10, 0.9)]))
+
+        faces = face_detector.predict(
+            Image.new("RGB", (640, 480)), options=FaceDetectionOptions(min_score=0.7, tiled_detection=True)
+        )
+
+        face_detector.session.run.assert_called_once()
+        assert faces["boxes"].tolist() == [expected_box(10, 10)]
+
     def test_recognition(self, stub_session: Callable[..., mock.Mock], mocker: MockerFixture) -> None:
         mocker.patch.object(FaceRecognizer, "load")
         face_recognizer = FaceRecognizer("buffalo_s", cache_dir="test_cache")
@@ -2378,10 +2444,29 @@ def test_reads_each_entrys_options_as_its_model_takes_them(tmp_path: Path) -> No
     }
 
 
+def test_reads_the_face_detection_tiling_options() -> None:
+    request = {
+        "facial-recognition": {
+            "detection": {
+                "modelName": "buffalo_l",
+                "options": {"minScore": 0.6, "tiledDetection": True, "tileScale": 0.67},
+            },
+        },
+    }
+
+    entries = get_entries(json.dumps(request))
+
+    assert [entry.options for entry in entries] == [
+        FaceDetectionOptions(min_score=0.6, tiled_detection=True, tile_scale=0.67)
+    ]
+
+
 @pytest.mark.parametrize(
     "request_",
     [
         {"ocr": {"detection": {"modelName": "PP-OCRv5_mobile", "options": {"minScore": "high"}}}},
+        {"facial-recognition": {"detection": {"modelName": "buffalo_l", "options": {"tileScale": 0}}}},
+        {"facial-recognition": {"detection": {"modelName": "buffalo_l", "options": {"tileScale": 1.5}}}},
         {"clip": {"visual": {"modelName": "buffalo_l"}}},  # a model its slot does not run
         {"facial_recognition": {"recognition": {"modelName": "buffalo_l"}}},
         {"clip": {"visaul": {"modelName": "ViT-B-32__openai"}}},

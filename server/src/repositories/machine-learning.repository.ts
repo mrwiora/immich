@@ -30,7 +30,7 @@ export type ModelPayload = { imagePath: string } | { text: string };
 
 type ModelOptions = { modelName: string };
 
-export type FaceDetectionOptions = ModelOptions & { minScore: number };
+export type FaceDetectionOptions = ModelOptions & { minScore: number; tiledDetection: boolean; tileScale: number };
 export type OcrOptions = ModelOptions & {
   minDetectionScore: number;
   minRecognitionScore: number;
@@ -60,7 +60,7 @@ export type OcrResponse = { [ModelTask.OCR]: OCR } & VisualResponse;
 
 export type FacialRecognitionRequest = {
   [ModelTask.FACIAL_RECOGNITION]: {
-    [ModelType.DETECTION]: ModelOptions & { options: { minScore: number } };
+    [ModelType.DETECTION]: ModelOptions & { options: { minScore: number; tiledDetection: boolean; tileScale: number } };
     [ModelType.RECOGNITION]: ModelOptions;
   };
 };
@@ -187,10 +187,10 @@ export class MachineLearningRepository {
     throw new Error(`Machine learning request '${JSON.stringify(config)}' failed for all URLs`);
   }
 
-  async detectFaces(imagePath: string, { modelName, minScore }: FaceDetectionOptions) {
+  async detectFaces(imagePath: string, { modelName, minScore, tiledDetection, tileScale }: FaceDetectionOptions) {
     const request = {
       [ModelTask.FACIAL_RECOGNITION]: {
-        [ModelType.DETECTION]: { modelName, options: { minScore } },
+        [ModelType.DETECTION]: { modelName, options: { minScore, tiledDetection, tileScale } },
         [ModelType.RECOGNITION]: { modelName },
       },
     };
