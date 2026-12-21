@@ -550,6 +550,41 @@ export class ThumbnailConfig extends BaseConfig {
   }
 }
 
+export const getVideoFrameTimestamps = (duration: number, interval: number): number[] => {
+  if (duration <= 0 || interval <= 0) {
+    return [];
+  }
+
+  const count = Math.ceil(100 / Math.min(interval, 100));
+  return Array.from({ length: count }, (_, index) => Math.floor(((index + 0.5) / count) * duration));
+};
+
+export class VideoFrameConfig extends ThumbnailConfig {
+  static create(config: ConfigFFmpegDto): VideoFrameConfig {
+    return new VideoFrameConfig(config);
+  }
+
+  getFrameCommand(videoStream: VideoStreamInfo, timestamp: number, format?: VideoFormat): TranscodeCommand {
+    const command = this.getCommand(TranscodeTarget.Video, videoStream, undefined, format);
+    command.inputOptions.unshift('-ss', (timestamp / 1000).toFixed(3));
+    return command;
+  }
+
+  getBaseInputOptions(videoStream: VideoStreamInfo, format?: VideoFormat): string[] {
+    const options = super.getBaseInputOptions(videoStream, format);
+    const skip = options.indexOf('-skip_frame');
+    return skip === -1 ? options : options.toSpliced(skip, 2);
+  }
+
+  getBaseOutputOptions() {
+    return ['-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '2', '-f', 'image2pipe'];
+  }
+
+  getFilterOptions(videoStream: VideoStreamInfo): string[] {
+    return BaseConfig.prototype.getFilterOptions.call(this, videoStream);
+  }
+}
+
 export class H264Config extends BaseConfig {
   getEncoderOptions(): string[] {
     const out = this.getOutputThreadOptions();
