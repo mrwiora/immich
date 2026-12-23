@@ -83,6 +83,18 @@ This setting affects whether a result from the face detection model is filtered 
 
 After changing this setting, it will only apply to new face detection jobs. To apply the new setting to all assets, you need to re-run face detection for all assets.
 
+### Tiled face detection
+
+By default, the face detection model looks at the whole preview image once, scaled down to 640 pixels. Faces that are small in the image, such as in group photos or wide shots, can become too small to detect. When this setting is enabled, the model additionally looks at overlapping 640x640 tiles of the preview, so small faces are seen at a higher resolution. The results of all passes are merged.
+
+This finds more small faces, but face detection takes several times longer because the model runs once per tile. The setting is disabled by default.
+
+After changing this setting, it will only apply to new face detection jobs. To apply the new setting to all assets, you need to re-run face detection for all assets.
+
+### Tiled detection scale
+
+The preview image is resized by this factor before it is split into tiles, from 0.25 to 1. The default of 1 uses the full preview resolution and finds the smallest faces. Lower values need fewer tiles and are faster, but find fewer small faces. This setting only has an effect when tiled face detection is enabled.
+
 ### Maximum recognition distance
 
 The distance threshold described in How Facial Recognition Works. The default works well for most people, but it may be worth lowering it if the library has twins or otherwise very similar looking people. A threshold that's too low just means needing to merge duplicate people after facial recognition, whereas a threshold too high can produce unsalvageable results. It is strongly recommended not to go below 0.3 or above 0.7.
