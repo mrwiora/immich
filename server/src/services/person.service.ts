@@ -4,6 +4,7 @@ import { isUndefined, omitBy } from 'lodash-es';
 import { Chunked, OnJob } from 'src/decorators.js';
 import { BulkIdErrorReason, BulkIdResponseDto } from 'src/dtos/asset-ids.response.dto.js';
 import { AuthDto } from 'src/dtos/auth.dto.js';
+import { SystemConfig } from 'src/dtos/config.dto.js';
 import {
   AssetFaceCreateDto,
   AssetFaceDeleteDto,
@@ -30,6 +31,7 @@ import {
   mapPersonUsers,
 } from 'src/dtos/person.dto.js';
 import {
+  AssetType,
   AssetVisibility,
   CacheControl,
   DatabaseLock,
@@ -43,6 +45,7 @@ import {
   SystemMetadataKey,
   VectorIndex,
 } from 'src/enum.js';
+import { Face } from 'src/repositories/machine-learning.repository.js';
 import { PersonId } from 'src/repositories/person.repository.js';
 import { Resource } from 'src/resource-paths.js';
 import { DB } from 'src/schema/index.js';
@@ -50,13 +53,16 @@ import { AssetFaceTable } from 'src/schema/tables/asset-face.table.js';
 import { FaceSearchTable } from 'src/schema/tables/face-search.table.js';
 import { PersonUserTable } from 'src/schema/tables/person-user.table.js';
 import { BaseService } from 'src/services/base.service.js';
-import type { JobItem, JobOf } from 'src/types.js';
+import type { JobItem, JobOf, VideoFormat, VideoStreamInfo } from 'src/types.js';
 import { getDimensions, getMyPartnerIds } from 'src/utils/asset.util.js';
 import { ImmichFileResponse } from 'src/utils/file.js';
 import { isHttpException } from 'src/utils/logger.js';
+import { VideoFrameConfig, getVideoFrameTimestamps } from 'src/utils/media.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 import { batched, findOrFail, hasSomeDefined, isFacialRecognitionEnabled } from 'src/utils/misc.js';
 import { FaceBoundingBox, getOutputDimensions, inverseTransformFaceBoundingBox } from 'src/utils/transform.js';
+
+type DetectedFace = Face & { imageWidth: number; imageHeight: number; frameTimestamp: number | null };
 
 const personKey = ({ ownerId, personGroupId }: PersonId) => `${ownerId}/${personGroupId}`;
 const shareKey = ({ personId, sharedWithId }: { personId: string; sharedWithId: string }) =>
@@ -461,7 +467,8 @@ export class PersonService extends BaseService {
 
   @OnJob({ name: JobName.AssetDetectFaces, queue: QueueName.FaceDetection })
   async handleDetectFaces({ id }: JobOf<JobName.AssetDetectFaces>): Promise<JobStatus> {
-    const { machineLearning } = await this.getConfig({ withCache: true });
+    const config = await this.getConfig({ withCache: true });
+    const { machineLearning } = config;
     if (!isFacialRecognitionEnabled(machineLearning)) {
       return JobStatus.Skipped;
     }
@@ -476,11 +483,16 @@ export class PersonService extends BaseService {
       return JobStatus.Skipped;
     }
 
-    const { imageHeight, imageWidth, faces } = await this.machineLearningRepository.detectFaces(
-      previewFile.path,
-      machineLearning.facialRecognition,
-    );
-    this.logger.debug(`${faces.length} faces detected in ${previewFile.path}`);
+    const { videoStream } = asset;
+    const timestamps =
+      asset.type === AssetType.Video && videoStream && asset.duration
+        ? getVideoFrameTimestamps(asset.duration, machineLearning.facialRecognition.videoFrameInterval)
+        : [];
+
+    const faces =
+      videoStream && timestamps.length > 0
+        ? await this.detectVideoFrameFaces({ ...asset, videoStream }, timestamps, config)
+        : await this.detectPreviewFaces(previewFile.path, machineLearning.facialRecognition);
 
     const edits = previewFile.isEdited ? asset.edits : [];
     const originalDimensions = getDimensions(asset.exifInfo);
@@ -496,20 +508,22 @@ export class PersonService extends BaseService {
       }
     }
 
-    for (const { boundingBox, embedding } of faces) {
-      const box = inverseTransformFaceBoundingBox(
-        {
-          boundingBoxX1: boundingBox.x1,
-          boundingBoxY1: boundingBox.y1,
-          boundingBoxX2: boundingBox.x2,
-          boundingBoxY2: boundingBox.y2,
-          imageWidth,
-          imageHeight,
-        },
-        edits,
-        { editedDimensions, originalDimensions },
+    for (const { boundingBox, embedding, imageWidth, imageHeight, frameTimestamp } of faces) {
+      const detected = {
+        boundingBoxX1: boundingBox.x1,
+        boundingBoxY1: boundingBox.y1,
+        boundingBoxX2: boundingBox.x2,
+        boundingBoxY2: boundingBox.y2,
+        imageWidth,
+        imageHeight,
+      };
+      const box =
+        frameTimestamp === null
+          ? inverseTransformFaceBoundingBox(detected, edits, { editedDimensions, originalDimensions })
+          : detected;
+      const matches = asset.faces.filter(
+        (face) => (face.frameTimestamp ?? null) === frameTimestamp && this.iou(face, box) > 0.5,
       );
-      const matches = asset.faces.filter((face) => this.iou(face, box) > 0.5);
       // prefer metadata faces over machine learning duplicates
       const match = matches.find((face) => face.sourceType !== SourceType.MachineLearning) ?? matches[0];
 
@@ -517,7 +531,7 @@ export class PersonService extends BaseService {
         embeddings.push({ faceId: match.id, embedding });
       } else if (!match) {
         const faceId = this.cryptoRepository.randomUUID();
-        facesToAdd.push({ ...box, id: faceId, assetId: asset.id });
+        facesToAdd.push({ ...box, id: faceId, assetId: asset.id, frameTimestamp });
         embeddings.push({ faceId, embedding });
       }
     }
@@ -542,6 +556,75 @@ export class PersonService extends BaseService {
     await this.assetRepository.upsertJobStatus({ assetId: asset.id, facesRecognizedAt: new Date() });
 
     return JobStatus.Success;
+  }
+
+  private async detectPreviewFaces(
+    previewPath: string,
+    options: SystemConfig['machineLearning']['facialRecognition'],
+  ): Promise<DetectedFace[]> {
+    const { imageHeight, imageWidth, faces } = await this.machineLearningRepository.detectFaces(previewPath, options);
+    this.logger.debug(`${faces.length} faces detected in ${previewPath}`);
+    return faces.map((face) => ({ ...face, imageWidth, imageHeight, frameTimestamp: null }));
+  }
+
+  private async detectVideoFrameFaces(
+    asset: { id: string; originalPath: string; videoStream: VideoStreamInfo; format: VideoFormat | null },
+    timestamps: number[],
+    { ffmpeg, image, machineLearning }: SystemConfig,
+  ): Promise<DetectedFace[]> {
+    const frameConfig = VideoFrameConfig.create({ ...ffmpeg, targetResolution: image.preview.size.toString() });
+    const faces: DetectedFace[] = [];
+    for (const timestamp of timestamps) {
+      const command = frameConfig.getFrameCommand(asset.videoStream, timestamp, asset.format ?? undefined);
+      try {
+        const frame = await this.mediaRepository.getVideoFrame(asset.originalPath, command);
+        const result = await this.machineLearningRepository.detectFaces(frame, machineLearning.facialRecognition);
+        const { imageHeight, imageWidth } = result;
+        faces.push(...result.faces.map((face) => ({ ...face, imageWidth, imageHeight, frameTimestamp: timestamp })));
+      } catch (error: Error | unknown) {
+        this.logger.warn(`Skipping frame at ${timestamp}ms of asset ${asset.id}: ${error}`);
+      }
+    }
+
+    const representatives = this.groupVideoFaces(faces, machineLearning.facialRecognition.maxDistance);
+    this.logger.debug(
+      `${faces.length} faces detected in ${timestamps.length} frames of asset ${asset.id}, ` +
+        `keeping ${representatives.length} distinct faces`,
+    );
+    return representatives;
+  }
+
+  private groupVideoFaces(faces: DetectedFace[], maxDistance: number): DetectedFace[] {
+    const quality = ({ boundingBox: { x1, y1, x2, y2 }, score }: DetectedFace) => (x2 - x1) * (y2 - y1) * score;
+    const groups: { representative: DetectedFace; embeddings: number[][] }[] = [];
+
+    for (const face of faces.toSorted((a, b) => quality(b) - quality(a))) {
+      const embedding = JSON.parse(face.embedding) as number[];
+      const group = groups.find(({ embeddings }) =>
+        embeddings.some((other) => this.cosineDistance(embedding, other) <= maxDistance),
+      );
+
+      if (group) {
+        group.embeddings.push(embedding);
+      } else {
+        groups.push({ representative: face, embeddings: [embedding] });
+      }
+    }
+
+    return groups.map(({ representative }) => representative);
+  }
+
+  private cosineDistance(a: number[], b: number[]): number {
+    let dot = 0;
+    let normA = 0;
+    let normB = 0;
+    for (const [i, value] of a.entries()) {
+      dot += value * b[i];
+      normA += value * value;
+      normB += b[i] * b[i];
+    }
+
+    return 1 - dot / (Math.sqrt(normA * normB) || 1);
   }
 
   private iou(face: FaceBoundingBox, newFace: FaceBoundingBox): number {
