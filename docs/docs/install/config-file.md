@@ -164,7 +164,8 @@ The default configuration looks like this:
       "minScore": 0.7,
       "modelName": "buffalo_l",
       "tileScale": 1,
-      "tiledDetection": false
+      "tiledDetection": false,
+      "videoFrameInterval": 0
     },
     "ocr": {
       "enabled": true,

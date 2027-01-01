@@ -210,6 +210,7 @@ const adminConfig = (overrides: Partial<ResponseOf<'getAdminConfig'>> = {}): Res
       minScore: 0.7,
       tiledDetection: false,
       tileScale: 1,
+      videoFrameInterval: 0,
       maxDistance: 0.5,
       minFaces: 3,
     },

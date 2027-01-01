@@ -20633,6 +20633,12 @@
           "tiledDetection": {
             "description": "Also detect faces on overlapping tiles of the preview, which finds more small faces but takes longer",
             "type": "boolean"
+          },
+          "videoFrameInterval": {
+            "description": "Distance between sampled video frames for face detection, as a percentage of the video duration (0 = only use the preview frame)",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -20642,7 +20648,8 @@
           "minScore",
           "modelName",
           "tileScale",
-          "tiledDetection"
+          "tiledDetection",
+          "videoFrameInterval"
         ],
         "type": "object"
       },
@@ -22642,6 +22649,15 @@
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
+          },
+          "frameTimestamp": {
+            "description": "Position in milliseconds of the video frame the face was detected in",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "id": {
             "description": "Face ID",

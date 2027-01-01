@@ -143,6 +143,7 @@ const updatedConfig = Object.freeze<SystemConfig>({
       tileScale: 1,
       maxDistance: 0.5,
       minFaces: 3,
+      videoFrameInterval: 0,
     },
     ocr: {
       enabled: true,
