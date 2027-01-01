@@ -11,6 +11,7 @@ import {
   AssetFaceResponseDto,
   AssetFaceUpdateDto,
   FaceDto,
+  FaceGroupDto,
   MergePersonDto,
   PeopleDeleteDto,
   PeopleResponseDto,
@@ -928,6 +929,71 @@ export class PersonService extends BaseService {
     }
 
     return results.values().toArray();
+  }
+
+  async groupFaces(auth: AuthDto, { faceIds }: FaceGroupDto): Promise<PersonResponseDto> {
+    await this.requireAccess({ auth, permission: Permission.PersonReassign, ids: faceIds });
+
+    const faces = await this.personRepository.getFacesForGroup(faceIds, { viewingUserId: auth.user.id });
+    if (faces.length !== faceIds.length) {
+      throw new BadRequestException('Face not found');
+    }
+
+    const facesById = new Map(faces.map((face) => [face.id, face]));
+    const people = new Map<string, { personGroupId: string; name: string }>();
+    const unassignedFaceIds: string[] = [];
+    for (const id of faceIds) {
+      const person = facesById.get(id)?.person;
+      if (person) {
+        people.set(person.personGroupId, person);
+      } else {
+        unassignedFaceIds.push(id);
+      }
+    }
+
+    if (people.size > 0) {
+      await this.requirePersonAccess({
+        auth,
+        permission: people.size > 1 ? Permission.PersonMerge : Permission.PersonUpdate,
+        ids: people
+          .keys()
+          .map((personGroupId) => ({ personGroupId, ownerId: auth.user.id }))
+          .toArray(),
+      });
+    }
+
+    const target = people.values().find(({ name }) => name) ?? people.values().next().value;
+    const { id: personGroupId } = target ? { id: target.personGroupId } : await this.create(auth, {});
+
+    if (people.size > 1) {
+      const sourceIds = people
+        .keys()
+        .filter((id) => id !== personGroupId)
+        .toArray();
+      const results = await this.mergePeople(auth, { ids: [personGroupId, ...sourceIds] });
+      if (results.some(({ success }) => !success)) {
+        throw new BadRequestException('Unable to merge all people of the given faces');
+      }
+    }
+
+    if (unassignedFaceIds.length > 0) {
+      await this.personRepository.reassignFaces({ faceIds: unassignedFaceIds, newPersonGroupId: personGroupId });
+    }
+
+    const person = await this.findOrFail(auth, personGroupId);
+    if (!person.faceAssetId) {
+      await this.createNewFeaturePhoto([person]);
+    }
+
+    if (unassignedFaceIds.length > 0) {
+      this.resourceRepository.send({
+        userIds: await this.getOwnerIds([personGroupId]),
+        changed: [Resource.people()],
+      });
+      this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.faces()] });
+    }
+
+    return mapPerson(person);
   }
 
   private findOrFail(auth: AuthDto, personGroupId: string) {

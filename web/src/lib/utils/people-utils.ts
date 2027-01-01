@@ -1,7 +1,7 @@
 import type { Faces } from '#lib/managers/asset-viewer-manager.svelte.ts';
 import { getAssetMediaUrl, getAssetPlaybackUrl } from '#lib/utils.ts';
 import { mapNormalizedRectToContent, type Rect, type Size } from '#lib/utils/container-utils.ts';
-import { AssetTypeEnum, type AssetFaceResponseDto } from '@immich/sdk';
+import { AssetMediaSize, AssetTypeEnum, type AssetFaceResponseDto } from '@immich/sdk';
 
 export type BoundingBox = Rect & { id: string; labelWidth: number };
 
@@ -67,7 +67,7 @@ export const zoomImageToBase64 = async (
   } else {
     let image: HTMLImageElement | undefined;
     if (assetType === AssetTypeEnum.Image) {
-      image = photoViewer;
+      image = photoViewer ?? (await loadImage(getAssetMediaUrl({ id: assetId, size: AssetMediaSize.Preview })));
     } else if (assetType === AssetTypeEnum.Video) {
       image = await loadImage(getAssetMediaUrl({ id: assetId }));
     }
@@ -77,7 +77,7 @@ export const zoomImageToBase64 = async (
     }
   }
 
-  if (!source) {
+  if (!source?.width) {
     return null;
   }
   const { boundingBoxX1: x1, boundingBoxX2: x2, boundingBoxY1: y1, boundingBoxY2: y2, imageWidth, imageHeight } = face;

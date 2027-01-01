@@ -7571,6 +7571,62 @@
         "x-immich-state": "Stable"
       }
     },
+    "/faces/group": {
+      "post": {
+        "description": "Assign all of the given faces to one person. People the faces already belong to are merged, keeping the first named one, and a new person is created when none of the faces has a person yet.",
+        "operationId": "groupFaces",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FaceGroupDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Group faces into one person",
+        "tags": [
+          "Faces"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4.0.0"
+          },
+          {
+            "state": "Beta",
+            "version": "v4.0.0"
+          }
+        ],
+        "x-immich-permission": "person.merge",
+        "x-immich-state": "Beta"
+      }
+    },
     "/faces/{id}": {
       "delete": {
         "description": "Delete a face identified by the id. Optionally can be force deleted.",
@@ -24784,6 +24840,24 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "FaceGroupDto": {
+        "properties": {
+          "faceIds": {
+            "description": "IDs of the faces that belong to the same person",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "minItems": 2,
+            "type": "array"
+          }
+        },
+        "required": [
+          "faceIds"
         ],
         "type": "object"
       },

@@ -544,6 +544,18 @@ export class PersonRepository {
       .executeTakeFirstOrThrow();
   }
 
+  @GenerateSql({ params: [[DummyValue.UUID], { viewingUserId: DummyValue.UUID }] })
+  @ChunkedArray()
+  getFacesForGroup(ids: string[], { viewingUserId }: WithPersonOptions) {
+    return this.db
+      .selectFrom('asset_face')
+      .select('asset_face.id')
+      .select(withPerson({ viewingUserId }))
+      .where('asset_face.id', 'in', ids)
+      .where('asset_face.deletedAt', 'is', null)
+      .execute();
+  }
+
   @GenerateSql({ params: [DummyValue.UUID] })
   getFaceForFacialRecognitionJob(id: string) {
     return this.db

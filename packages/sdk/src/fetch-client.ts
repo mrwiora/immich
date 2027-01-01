@@ -1909,6 +1909,10 @@ export type AssetFaceCreateDto = {
     /** Face bounding box Y coordinate */
     y: number;
 };
+export type FaceGroupDto = {
+    /** IDs of the faces that belong to the same person */
+    faceIds: string[];
+};
 export type AssetFaceDeleteDto = {
     /** Force delete even if person has other faces */
     force: boolean;
@@ -5899,6 +5903,21 @@ export function createFace({ assetFaceCreateDto }: {
         ...opts,
         method: "POST",
         body: assetFaceCreateDto
+    })));
+}
+/**
+ * Group faces into one person
+ */
+export function groupFaces({ faceGroupDto }: {
+    faceGroupDto: FaceGroupDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: PersonResponseDto;
+    }>("/faces/group", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: faceGroupDto
     })));
 }
 /**

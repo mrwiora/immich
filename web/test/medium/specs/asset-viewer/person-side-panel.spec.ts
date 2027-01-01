@@ -1,6 +1,7 @@
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
+import { AssetTypeEnum } from '@immich/sdk';
 
 test('deletes a face', async ({ page, data, api, app }) => {
   const asset = factory.asset({ width: 4000, height: 3000 });
@@ -150,4 +151,50 @@ test('assigns a face to a new person', async ({ page, data, api, app }) => {
   const created = data.getPeople().find(({ id }) => id !== alice.id);
   expect(api.createPerson).toHaveBeenCalledWith({ body: {} });
   expect(api.reassignFacesById).toHaveBeenCalledWith({ params: { id: created?.id }, body: { id: face.id } });
+});
+
+test('groups the unassigned faces of a video into one person', async ({ page, data, api, app }) => {
+  const asset = factory.asset({ type: AssetTypeEnum.Video, width: 4000, height: 3000 });
+  const faces = [factory.face(), factory.face(), factory.face()];
+  data.addAssets(asset).addFaces(asset.id, faces);
+  await page.goto(Route.viewAsset({ id: asset.id }));
+  await app.viewer.openDetailPanel();
+  await app.viewer.editPeopleButton.click();
+  await app.viewer.selectFacesToGroupButton.click();
+  await expect(app.viewer.deleteFaceButton).toHaveCount(0);
+
+  await app.viewer.selectableFace('face_unassigned').nth(0).click();
+  await expect(app.viewer.groupFacesButton).toBeDisabled();
+  await app.viewer.selectableFace('face_unassigned').nth(2).click();
+  await app.viewer.groupFacesButton.click();
+
+  await expect(app.viewer.editPeopleHeading).toBeVisible();
+  expect(api.groupFaces).toHaveBeenCalledWith({ body: { faceIds: [faces[0].id, faces[2].id] } });
+  await expect.poll(() => api.getFaces.calls.length).toBeGreaterThan(1);
+  await expect(page.getByTitle('face_unassigned')).toHaveCount(2);
+});
+
+test('asks before grouping faces merges existing people', async ({ page, data, api, app }) => {
+  const asset = factory.asset({ width: 4000, height: 3000 });
+  const alice = factory.person({ name: 'Alice Johnson' });
+  const bob = factory.person({ name: 'Bob Smith' });
+  const faces = [factory.face({ person: alice }), factory.face({ person: bob })];
+  data.addAssets(asset).addPeople([alice, bob]).addFaces(asset.id, faces);
+  await page.goto(Route.viewAsset({ id: asset.id }));
+  await app.viewer.waitForAsset(asset);
+  await app.viewer.openDetailPanel();
+  await app.viewer.editPeopleButton.click();
+  await app.viewer.selectFacesToGroupButton.click();
+  await page.getByRole('button', { name: 'select_all', exact: true }).click();
+
+  await app.viewer.groupFacesButton.click();
+  await app.dialogButton('cancel').click();
+  await expect(app.dialog).toBeHidden();
+  expect(api.groupFaces).not.toHaveBeenCalled();
+
+  await app.viewer.groupFacesButton.click();
+  await app.dialogButton('merge').click();
+
+  await expect(app.viewer.editPeopleHeading).toBeVisible();
+  expect(api.groupFaces).toHaveBeenCalledWith({ body: { faceIds: faces.map(({ id }) => id) } });
 });

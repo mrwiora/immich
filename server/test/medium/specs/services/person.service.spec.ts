@@ -52,6 +52,18 @@ const setup = (db?: Kysely<DB>) => {
   });
 };
 
+type Context = ReturnType<typeof setup>['ctx'];
+
+const newGroupFace = async (ctx: Context, assetId: string, personGroupId?: string) => {
+  const { assetFace } = await ctx.newAssetFace({ id: newUuid(), assetId, personGroupId });
+  return assetFace.id!;
+};
+
+const getGroupIds = async (ctx: Context, assetId: string, viewingUserId: string) => {
+  const faces = await ctx.get(PersonRepository).getFaces(assetId, { viewingUserId });
+  return new Map(faces.map((face) => [face.id, face.personGroupId]));
+};
+
 beforeAll(async () => {
   defaultDatabase = await getKyselyDB();
 });
@@ -730,6 +742,74 @@ describe(PersonService.name, () => {
           expect.objectContaining({ personGroupId: person2.personGroupId }),
         ]),
       );
+    });
+  });
+
+  describe('groupFaces', () => {
+    it('should create a person for unassigned faces', async () => {
+      const { sut, ctx } = setup();
+      const jobMock = ctx.getMock(JobRepository);
+      jobMock.queueAll.mockResolvedValue();
+      const { user } = await ctx.newUser();
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      const { asset: other } = await ctx.newAsset({ ownerId: user.id });
+      const faceIds = [await newGroupFace(ctx, asset.id), await newGroupFace(ctx, other.id)];
+      const unrelated = await newGroupFace(ctx, asset.id);
+
+      const person = await sut.groupFaces(factory.auth({ user }), { faceIds });
+
+      const groupIds = await getGroupIds(ctx, asset.id, user.id);
+      expect(groupIds.get(faceIds[0])).toBe(person.id);
+      expect(groupIds.get(unrelated)).toBeNull();
+      const otherGroupIds = await getGroupIds(ctx, other.id, user.id);
+      expect(otherGroupIds.get(faceIds[1])).toBe(person.id);
+      expect(jobMock.queueAll).toHaveBeenCalledWith([
+        { name: JobName.PersonGenerateThumbnail, data: { ownerId: user.id, personGroupId: person.id } },
+      ]);
+    });
+
+    it('should merge existing people into the named one and assign the other faces to it', async () => {
+      const { sut, ctx } = setup();
+      ctx.getMock(JobRepository).queueAll.mockResolvedValue();
+      ctx.getMock(StorageRepository).unlink.mockResolvedValue();
+      const { user } = await ctx.newUser();
+      const { person: unnamed } = await ctx.newPerson({ ownerId: user.id, name: '' });
+      const { person: named } = await ctx.newPerson({ ownerId: user.id, name: 'Alice' });
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      const { asset: other } = await ctx.newAsset({ ownerId: user.id });
+      const faceIds = [
+        await newGroupFace(ctx, asset.id),
+        await newGroupFace(ctx, asset.id, unnamed.personGroupId),
+        await newGroupFace(ctx, asset.id, named.personGroupId),
+      ];
+      const elsewhere = await newGroupFace(ctx, other.id, unnamed.personGroupId);
+
+      await expect(sut.groupFaces(factory.auth({ user }), { faceIds })).resolves.toEqual(
+        expect.objectContaining({ id: named.personGroupId, name: 'Alice' }),
+      );
+
+      const groupIds = await getGroupIds(ctx, asset.id, user.id);
+      expect(faceIds.map((id) => groupIds.get(id))).toEqual(faceIds.map(() => named.personGroupId));
+      const otherGroupIds = await getGroupIds(ctx, other.id, user.id);
+      expect(otherGroupIds.get(elsewhere)).toBe(named.personGroupId);
+      const people = await Array.fromAsync(ctx.get(PersonRepository).getAll({ ownerId: user.id }));
+      expect(people.map(({ personGroupId }) => personGroupId)).toEqual([named.personGroupId]);
+    });
+
+    it('should not group faces of another user', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const { user: user2 } = await ctx.newUser();
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      const { asset: foreign } = await ctx.newAsset({ ownerId: user2.id });
+      const faceIds = [await newGroupFace(ctx, asset.id), await newGroupFace(ctx, foreign.id)];
+
+      await expect(sut.groupFaces(factory.auth({ user }), { faceIds })).rejects.toThrow(
+        'Not found or no person.reassign access',
+      );
+
+      const groupIds = await getGroupIds(ctx, asset.id, user.id);
+      expect(groupIds.get(faceIds[0])).toBeNull();
     });
   });
 

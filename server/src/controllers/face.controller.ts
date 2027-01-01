@@ -7,6 +7,7 @@ import {
   AssetFaceDeleteDto,
   AssetFaceResponseDto,
   FaceDto,
+  FaceGroupDto,
   PersonResponseDto,
 } from 'src/dtos/person.dto.js';
 import { ApiTag, Permission } from 'src/enum.js';
@@ -29,6 +30,19 @@ export class FaceController {
   })
   createFace(@Auth() auth: AuthDto, @Body() dto: AssetFaceCreateDto) {
     return this.service.createFace(auth, dto);
+  }
+
+  @Post('group')
+  @Authenticated({ permission: Permission.PersonMerge })
+  @HttpCode(HttpStatus.OK)
+  @Endpoint({
+    summary: 'Group faces into one person',
+    description:
+      'Assign all of the given faces to one person. People the faces already belong to are merged, keeping the first named one, and a new person is created when none of the faces has a person yet.',
+    history: new HistoryBuilder().added('v4.0.0').beta('v4.0.0'),
+  })
+  groupFaces(@Auth() auth: AuthDto, @Body() dto: FaceGroupDto): Promise<PersonResponseDto> {
+    return this.service.groupFaces(auth, dto);
   }
 
   @Get()

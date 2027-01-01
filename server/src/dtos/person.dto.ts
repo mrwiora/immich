@@ -250,6 +250,10 @@ export class FaceDto extends createZodDto({
   id: z.uuidv4().describe('Face ID'),
 }) {}
 
+export class FaceGroupDto extends createZodDto({
+  faceIds: uniqueIds.min(2).describe('IDs of the faces that belong to the same person'),
+}) {}
+
 export class AssetFaceCreateDto extends createZodDto(AssetFaceCreateSchema) {}
 
 export class AssetFaceDeleteDto extends createZodDto({

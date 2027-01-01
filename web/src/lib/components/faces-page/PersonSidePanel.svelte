@@ -8,16 +8,28 @@
   import { deleteFaceMutation, getFacesQuery, reassignFacesByIdMutation } from '#lib/queries/face.query.ts';
   import { createPersonMutation } from '#lib/queries/person.query.ts';
   import { getPeopleThumbnailUrl } from '#lib/utils.ts';
-  import { zoomImageToBase64 } from '#lib/utils/people-utils.ts';
+  import { canGroupFaces, groupFaces } from '#lib/utils/face-group.ts';
   import { getPersonNameWithHiddenValue } from '#lib/utils/person.ts';
   import { AssetTypeEnum, type AssetFaceResponseDto, type PersonResponseDto } from '@immich/sdk';
-  import { Icon, IconButton, LoadingSpinner, shortcut, toastManager } from '@immich/ui';
-  import { mdiAccountOff, mdiArrowLeftThin, mdiArrowRightThin, mdiPencil, mdiRestart, mdiTrashCan } from '@mdi/js';
+  import { Button, Icon, IconButton, LoadingSpinner, shortcut, toastManager } from '@immich/ui';
+  import {
+    mdiAccountGroup,
+    mdiAccountOff,
+    mdiArrowLeftThin,
+    mdiArrowRightThin,
+    mdiPencil,
+    mdiRestart,
+    mdiSelectAll,
+    mdiTrashCan,
+  } from '@mdi/js';
   import { t } from 'svelte-i18n';
   import { linear } from 'svelte/easing';
+  import { SvelteSet } from 'svelte/reactivity';
   import { fly } from 'svelte/transition';
   import ImageThumbnail from '../assets/thumbnail/ImageThumbnail.svelte';
   import AssignFaceSidePanel from './AssignFaceSidePanel.svelte';
+  import FaceSelectOverlay from './FaceSelectOverlay.svelte';
+  import UnassignedFaceThumbnail from './UnassignedFaceThumbnail.svelte';
 
   interface Props {
     assetId: string;
@@ -43,6 +55,12 @@
 
   // search people
   let showSelectedFaces = $state(false);
+
+  // group faces
+  let isSelecting = $state(false);
+  let isGrouping = $state(false);
+  const selectedFaceIds = new SvelteSet<string>();
+  const selectedFaces = $derived(peopleWithFaces.filter(({ id }) => selectedFaceIds.has(id)));
 
   // timers
   let loaderLoadingDoneTimeout: ReturnType<typeof setTimeout>;
@@ -132,6 +150,37 @@
     }
   };
 
+  const stopSelecting = () => {
+    isSelecting = false;
+    selectedFaceIds.clear();
+  };
+
+  const handleToggleFace = (id: string) => {
+    if (!selectedFaceIds.delete(id)) {
+      selectedFaceIds.add(id);
+    }
+  };
+
+  const handleSelectAll = () => {
+    for (const { id } of peopleWithFaces) {
+      selectedFaceIds.add(id);
+    }
+  };
+
+  const handleGroupFaces = async () => {
+    const faces = selectedFaces;
+    isGrouping = true;
+    const person = await groupFaces(faces);
+    isGrouping = false;
+
+    if (person) {
+      for (const { id } of faces) {
+        handleReset(id);
+      }
+      stopSelecting();
+    }
+  };
+
   const handleCreatePerson = (newFeaturePhoto: string | null) => {
     if (newFeaturePhoto && editedFace) {
       selectedPersonToCreate[editedFace.id] = newFeaturePhoto;
@@ -177,6 +226,8 @@
     onShortcut: () => {
       if (showSelectedFaces) {
         showSelectedFaces = false;
+      } else if (isSelecting) {
+        stopSelecting();
       } else {
         onClose();
       }
@@ -196,11 +247,33 @@
         variant="ghost"
         icon={languageManager.rtl ? mdiArrowRightThin : mdiArrowLeftThin}
         aria-label={$t('back')}
-        onclick={onClose}
+        onclick={() => (isSelecting ? stopSelecting() : onClose())}
       />
-      <p class="flex text-lg text-immich-fg dark:text-immich-dark-fg">{$t('edit_faces')}</p>
+      <p class="flex text-lg text-immich-fg dark:text-immich-dark-fg">
+        {isSelecting ? $t('selected_count', { values: { count: selectedFaces.length } }) : $t('edit_faces')}
+      </p>
     </div>
-    {#if !isShowLoadingDone}
+    {#if isSelecting}
+      <IconButton
+        shape="round"
+        color="secondary"
+        variant="ghost"
+        icon={mdiSelectAll}
+        aria-label={$t('select_all')}
+        onclick={handleSelectAll}
+      />
+    {:else if !isShowLoadingDone}
+      {#if canGroupFaces(peopleWithFaces)}
+        <IconButton
+          class="ms-auto"
+          shape="round"
+          color="secondary"
+          variant="ghost"
+          icon={mdiAccountGroup}
+          aria-label={$t('select_faces_to_group')}
+          onclick={() => (isSelecting = true)}
+        />
+      {/if}
       <button
         type="button"
         class="justify-self-end rounded-lg p-2 hover:bg-immich-dark-primary hover:dark:bg-immich-dark-primary/50"
@@ -214,6 +287,19 @@
   </div>
 
   <div class="p-4 text-sm">
+    {#if isSelecting}
+      <Button
+        shape="round"
+        size="small"
+        fullWidth
+        leadingIcon={mdiAccountGroup}
+        loading={isGrouping}
+        disabled={isGrouping || !canGroupFaces(selectedFaces)}
+        onclick={handleGroupFaces}
+      >
+        {$t('group_faces')}
+      </Button>
+    {/if}
     <div class="mt-4 flex flex-wrap gap-2">
       {#if query.isPending}
         <div class="flex w-full justify-center">
@@ -272,29 +358,14 @@
                     hidden={face.person.isHidden}
                   />
                 {:else}
-                  {#await zoomImageToBase64(face, assetId, assetType, assetViewerManager.imgRef)}
-                    <ImageThumbnail
-                      curve
-                      shadow
-                      highlighted={isHighlighted}
-                      url="/src/lib/assets/no-thumbnail.png"
-                      altText={$t('face_unassigned')}
-                      title={$t('face_unassigned')}
-                      widthStyle="90px"
-                      heightStyle="90px"
-                    />
-                  {:then data}
-                    <ImageThumbnail
-                      curve
-                      shadow
-                      highlighted={isHighlighted}
-                      url={data === null ? '/src/lib/assets/no-thumbnail.png' : data}
-                      altText={$t('face_unassigned')}
-                      title={$t('face_unassigned')}
-                      widthStyle="90px"
-                      heightStyle="90px"
-                    />
-                  {/await}
+                  <UnassignedFaceThumbnail
+                    {face}
+                    {assetId}
+                    {assetType}
+                    size={thumbnailWidth}
+                    photoViewer={assetViewerManager.imgRef}
+                    highlighted={isHighlighted}
+                  />
                 {/if}
               </div>
 
@@ -308,7 +379,15 @@
                 </p>
               {/if}
 
-              <div class="absolute -inset-e-2.25 -top-2.25 flex flex-col gap-1 rounded-full">
+              {#if isSelecting}
+                <FaceSelectOverlay
+                  label={personName || $t('no_name')}
+                  selected={selectedFaceIds.has(face.id)}
+                  onToggle={() => handleToggleFace(face.id)}
+                />
+              {/if}
+
+              <div class="absolute -inset-e-2.25 -top-2.25 flex flex-col gap-1 rounded-full" class:hidden={isSelecting}>
                 {#if Object.hasOwn(selectedPersonToCreate, face.id) || Object.hasOwn(selectedPersonToReassign, face.id)}
                   <IconButton
                     shape="round"

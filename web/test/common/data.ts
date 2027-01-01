@@ -1015,6 +1015,26 @@ export class MockData {
     );
   }
 
+  groupFaces(faceIds: string[]) {
+    const faces = [...this.faces.values()].flat().filter(({ id }) => faceIds.includes(id));
+    const people = faces.flatMap(({ person }) => person ?? []);
+    const person = people.find(({ name }) => name) ?? people[0] ?? factory.person({ name: '' });
+    const mergedIds = new Set(people.map(({ id }) => id).filter((id) => id !== person.id));
+    for (const id of mergedIds) {
+      this.people.delete(id);
+    }
+    this.people.set(person.id, person);
+    for (const [assetId, assetFaces] of this.faces) {
+      this.faces.set(
+        assetId,
+        assetFaces.map((face) =>
+          faceIds.includes(face.id) || (face.person && mergedIds.has(face.person.id)) ? { ...face, person } : face,
+        ),
+      );
+    }
+    return person;
+  }
+
   reassignFace(id: string, personId: string) {
     const person = this.people.get(personId);
     for (const faces of this.faces.values()) {
