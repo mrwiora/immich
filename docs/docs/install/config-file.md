@@ -162,7 +162,9 @@ The default configuration looks like this:
       "maxDistance": 0.5,
       "minFaces": 3,
       "minScore": 0.7,
-      "modelName": "buffalo_l"
+      "modelName": "buffalo_l",
+      "tileScale": 1,
+      "tiledDetection": false
     },
     "ocr": {
       "enabled": true,

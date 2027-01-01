@@ -75,6 +75,7 @@ final Map<String, Map<String, Object?>> openApiPatches = {
     'apprise': {'enabled': false, 'url': '', 'configId': '', 'username': '', 'password': '', 'timeout': 20},
   },
   'AdminConfigNightlyTasksDto': {'removeStaleUploads': true},
+  'AdminConfigFacialRecognitionDto': {'tiledDetection': false, 'tileScale': 1.0},
   'UserConfigDto': {
     'notifications': UserConfigNotificationsDto(
       smtp: UserConfigSmtpDto(enabled: false),

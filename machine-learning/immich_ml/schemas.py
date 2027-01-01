@@ -139,6 +139,10 @@ class TextualOptions(Options):
 @dataclass(frozen=True)
 class FaceDetectionOptions(Options):
     min_score: Annotated[float, Field(alias="minScore")] = 0.7
+    # besides the whole-image pass, detect on overlapping tiles of the image so that small faces get more pixels
+    tiled_detection: Annotated[bool, Field(alias="tiledDetection")] = False
+    # resize the image by this before tiling: 1 tiles at full resolution, lower is faster but finds fewer small faces
+    tile_scale: Annotated[float, Field(alias="tileScale", gt=0, le=1)] = 1.0
 
 
 @dataclass(frozen=True)

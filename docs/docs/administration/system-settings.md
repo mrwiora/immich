@@ -129,6 +129,8 @@ Editable settings:
 
 - **Facial Recognition Model**
 - **Min Detection Score**
+- **Tiled Face Detection**
+- **Tiled Detection Scale**
 - **Max Recognition Distance**
 - **Min Recognized Faces**
 
@@ -138,7 +140,7 @@ You can learn more about these options on the [facial recognition page](/feature
 When changing the values in Min Detection Score, Max Recognition Distance, and Min Recognized Faces.
 You will have to restart **only** the job FACIAL RECOGNITION - ALL.
 
-If you replace the Facial Recognition Model, you will have to run the job FACE DETECTION - ALL.
+If you replace the Facial Recognition Model or change Tiled Face Detection or Tiled Detection Scale, you will have to run the job FACE DETECTION - ALL.
 :::
 
 :::tip identical twins

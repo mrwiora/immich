@@ -204,7 +204,15 @@ const adminConfig = (overrides: Partial<ResponseOf<'getAdminConfig'>> = {}): Res
     availabilityChecks: { enabled: true, timeout: 2000, interval: 30_000 },
     clip: { enabled: true, modelName: 'ViT-B-32__openai' },
     duplicateDetection: { enabled: true, maxDistance: 0.01 },
-    facialRecognition: { enabled: true, modelName: 'buffalo_l', minScore: 0.7, maxDistance: 0.5, minFaces: 3 },
+    facialRecognition: {
+      enabled: true,
+      modelName: 'buffalo_l',
+      minScore: 0.7,
+      tiledDetection: false,
+      tileScale: 1,
+      maxDistance: 0.5,
+      minFaces: 3,
+    },
     ocr: {
       enabled: true,
       modelName: 'PP-OCRv5_mobile',

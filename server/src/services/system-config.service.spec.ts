@@ -139,6 +139,8 @@ const updatedConfig = Object.freeze<SystemConfig>({
       enabled: true,
       modelName: 'buffalo_l',
       minScore: 0.7,
+      tiledDetection: false,
+      tileScale: 1,
       maxDistance: 0.5,
       minFaces: 3,
     },
