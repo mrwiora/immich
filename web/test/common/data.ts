@@ -1665,6 +1665,12 @@ export class MockData {
     return [...new Set(folders)].sort((a, b) => a.localeCompare(b));
   }
 
+  facesByOriginalPath(path: string) {
+    return this.assetsByOriginalPath(path).flatMap(({ id, type }) =>
+      this.getFaces(id).map((face) => ({ ...face, assetId: id, assetType: type })),
+    );
+  }
+
   assetsByOriginalPath(path: string) {
     const folder = `/${path.replaceAll(/^\/+|\/+$/g, '')}`;
     return this.timelineAssets({ visibility: AssetVisibility.Timeline })

@@ -513,6 +513,7 @@ const createFolders = (page: Page) => {
 
   return {
     currentScrollTop,
+    groupFacesAction: page.getByRole('button', { name: 'group_folder_faces', exact: true }),
 
     scrollTop: async () => {
       await expect.poll(currentScrollTop).toBeGreaterThan(0);

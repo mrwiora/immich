@@ -34,6 +34,8 @@ It can be found from the app bar when you access the detail view of a person.
 
 When several faces in a photo or video belong to the same person, they can be grouped in one step: open the detail panel of the asset, edit the people, choose _Select faces to group_, select the faces and click _Group as one person_.
 
+To group faces across photos and videos, open a folder in the folder view and choose _Group faces_. It lists every person and every unassigned face found in the files directly in this folder, without its subfolders.
+
 Faces without a person are assigned to the person of the other selected faces, or to a new person if none of them has one. If the selected faces belong to different people, these people are merged completely, including their faces in other photos and videos. The first selected person with a name is kept. Merging people can't be undone, so you are asked to confirm it first.
 
 ## How face detection works

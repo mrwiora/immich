@@ -1,8 +1,10 @@
 import { mapAsset } from 'src/dtos/asset-response.dto.js';
+import { AssetType } from 'src/enum.js';
 import { ViewService } from 'src/services/view.service.js';
+import { AssetFaceFactory } from 'test/factories/asset-face.factory.js';
 import { AssetFactory } from 'test/factories/asset.factory.js';
 import { authStub } from 'test/fixtures/auth.stub.js';
-import { getForAsset } from 'test/mappers.js';
+import { getForAsset, getForAssetFace } from 'test/mappers.js';
 import { ServiceMocks, newTestService } from 'test/utils.js';
 
 describe(ViewService.name, () => {
@@ -45,6 +47,33 @@ describe(ViewService.name, () => {
       const result = await sut.getAssetsByOriginalPath(authStub.admin, path);
       expect(result).toEqual(mockAssetReponseDto);
       await expect(mocks.view.getAssetsByOriginalPath(authStub.admin.user.id, path)).resolves.toEqual(mockAssets);
+    });
+  });
+
+  describe('getFacesByOriginalPath', () => {
+    it('should return faces with the asset they were found in', async () => {
+      const face = AssetFaceFactory.create({ frameTimestamp: 1500 });
+      mocks.view.getFacesByOriginalPath.mockResolvedValue([
+        {
+          ...getForAssetFace(face),
+          assetType: AssetType.Video,
+          edits: [],
+          exifImageHeight: 500,
+          exifImageWidth: 400,
+          orientation: null,
+        },
+      ]);
+
+      await expect(sut.getFacesByOriginalPath(authStub.admin, '/videos')).resolves.toEqual([
+        expect.objectContaining({
+          id: face.id,
+          assetId: face.assetId,
+          assetType: AssetType.Video,
+          frameTimestamp: 1500,
+          person: null,
+        }),
+      ]);
+      expect(mocks.view.getFacesByOriginalPath).toHaveBeenCalledWith(authStub.admin.user.id, '/videos');
     });
   });
 });

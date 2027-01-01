@@ -6,7 +6,7 @@ import { HistoryBuilder } from 'src/decorators.js';
 import { BulkIdsSchema } from 'src/dtos/asset-ids.response.dto.js';
 import { AssetEditActionItem } from 'src/dtos/editing.dto.js';
 import { UserResponseSchema, mapUser } from 'src/dtos/user.dto.js';
-import { SharingDirectionSchema, SourceTypeSchema } from 'src/enum.js';
+import { AssetTypeSchema, SharingDirectionSchema, SourceTypeSchema } from 'src/enum.js';
 import { AssetFaceTable } from 'src/schema/tables/asset-face.table.js';
 import type { ImageDimensions, MaybeDehydrated } from 'src/types.js';
 import { asDateString, asDateTimeString } from 'src/utils/date.js';
@@ -188,6 +188,15 @@ const AssetFaceResponseSchema = z
   .meta({ id: 'AssetFaceResponseDto' });
 
 export class AssetFaceResponseDto extends createZodDto(AssetFaceResponseSchema) {}
+
+const FolderFaceResponseSchema = AssetFaceResponseSchema.extend({
+  assetId: z.uuidv4().describe('ID of the asset the face was found in'),
+  assetType: AssetTypeSchema,
+})
+  .describe('Face of an asset in a folder')
+  .meta({ id: 'FolderFaceResponseDto' });
+
+export class FolderFaceResponseDto extends createZodDto(FolderFaceResponseSchema) {}
 
 const AssetFaceUpdateItemSchema = z
   .object({

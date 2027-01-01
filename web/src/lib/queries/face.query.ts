@@ -36,6 +36,7 @@ export const groupFacesMutation = () =>
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: QueryKeys.faces() }),
+        queryClient.invalidateQueries({ queryKey: QueryKeys.folderFaces() }),
         queryClient.invalidateQueries({ queryKey: QueryKeys.people() }),
       ]),
     meta: { success: { toast: 'faces_grouped' }, error: { toast: 'errors.unable_to_group_faces' } },

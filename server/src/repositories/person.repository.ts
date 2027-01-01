@@ -175,7 +175,7 @@ const visibleFaces = selectFrom('asset_face')
   .where('asset_face.assetVisibility', '=', sql.lit(AssetVisibility.Timeline))
   .where('asset_face.assetDeletedAt', 'is', null);
 
-const withPerson = ({ viewingUserId }: WithPersonOptions) => {
+export const withPerson = ({ viewingUserId }: WithPersonOptions) => {
   return (eb: ExpressionBuilder<DB, 'asset_face'>) =>
     jsonObjectFrom(
       eb

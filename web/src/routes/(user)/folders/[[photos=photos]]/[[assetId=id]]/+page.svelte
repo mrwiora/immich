@@ -20,6 +20,7 @@
   import { getFolderTreeQuery } from '#lib/queries/view.query.ts';
   import { Route } from '#lib/route.ts';
   import { getAssetBulkActions } from '#lib/services/asset.service.ts';
+  import { getFolderActions } from '#lib/services/folder.service.ts';
   import { isAssetViewerRoute } from '#lib/utils/navigation.ts';
   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
   import { joinPaths } from '#lib/utils/tree-utils.ts';
@@ -64,6 +65,10 @@
     }
   });
 
+  const { GroupFaces } = $derived(
+    getFolderActions($t, { path: data.tree.path, hasAssets: !!data.pathAssets && data.pathAssets.length > 0 }),
+  );
+
   const triggerAssetUpdate = async () => {
     assetMultiSelectManager.clear();
     if (data.tree.path) {
@@ -85,7 +90,7 @@
   };
 </script>
 
-<UserPageLayout title={data.meta.title}>
+<UserPageLayout title={data.meta.title} actions={[GroupFaces]}>
   {#snippet sidebar()}
     <Sidebar>
       <SkipLink target={`#${headerId}`} text={$t('skip_to_folders')} breakpoint="md" />

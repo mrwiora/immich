@@ -420,6 +420,7 @@ export const createHandlers = (data: MockData): Handlers => {
     getExploreData: () => ({ json: data.exploreData() }),
     getAssetsByCity: () => ({ json: data.assetsByCity() }),
     getUniqueOriginalPaths: () => ({ json: data.uniqueOriginalPaths() }),
+    getFacesByOriginalPath: ({ params }) => ({ json: data.facesByOriginalPath(params.path) }),
     getAssetsByOriginalPath: ({ params }) => ({ json: data.assetsByOriginalPath(params.path) }),
 
     getAllSharedLinks: () => ({ json: data.sharedLinkList() }),

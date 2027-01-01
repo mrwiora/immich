@@ -3441,6 +3441,29 @@ export type CreateProfileImageResponseDto = {
     /** User ID */
     userId: string;
 };
+export type FolderFaceResponseDto = {
+    /** ID of the asset the face was found in */
+    assetId: string;
+    assetType: AssetTypeEnum;
+    /** Bounding box X1 coordinate */
+    boundingBoxX1: number;
+    /** Bounding box X2 coordinate */
+    boundingBoxX2: number;
+    /** Bounding box Y1 coordinate */
+    boundingBoxY1: number;
+    /** Bounding box Y2 coordinate */
+    boundingBoxY2: number;
+    /** Position in milliseconds of the video frame the face was detected in */
+    frameTimestamp?: number | null;
+    /** Face ID */
+    id: string;
+    /** Image height in pixels */
+    imageHeight: number;
+    /** Image width in pixels */
+    imageWidth: number;
+    person: PersonResponseDto | null;
+    sourceType?: SourceType;
+};
 export type WorkflowStepDto = {
     /** Step configuration */
     config: {
@@ -8488,6 +8511,21 @@ export function getAssetsByOriginalPath({ path }: {
         status: 200;
         data: AssetResponseDto[];
     }>(`/view/folder${QS.query(QS.explode({
+        path
+    }))}`, {
+        ...opts
+    }));
+}
+/**
+ * Retrieve faces by original path
+ */
+export function getFacesByOriginalPath({ path }: {
+    path: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FolderFaceResponseDto[];
+    }>(`/view/folder/faces${QS.query(QS.explode({
         path
     }))}`, {
         ...opts
