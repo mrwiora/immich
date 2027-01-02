@@ -1015,9 +1015,12 @@ export class MockData {
     );
   }
 
-  groupFaces(faceIds: string[]) {
+  groupFaces({ faceIds, personIds = [] }: { faceIds: string[]; personIds?: string[] }) {
     const faces = [...this.faces.values()].flat().filter(({ id }) => faceIds.includes(id));
-    const people = faces.flatMap(({ person }) => person ?? []);
+    const people = [
+      ...personIds.flatMap((id) => this.people.get(id) ?? []),
+      ...faces.flatMap(({ person }) => person ?? []),
+    ];
     const person = people.find(({ name }) => name) ?? people[0] ?? factory.person({ name: '' });
     const mergedIds = new Set(people.map(({ id }) => id).filter((id) => id !== person.id));
     for (const id of mergedIds) {

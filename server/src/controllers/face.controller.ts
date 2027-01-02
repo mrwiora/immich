@@ -38,7 +38,7 @@ export class FaceController {
   @Endpoint({
     summary: 'Group faces into one person',
     description:
-      'Assign all of the given faces to one person. People the faces already belong to are merged, keeping the first named one, and a new person is created when none of the faces has a person yet.',
+      'Assign all of the given faces to one person. The given people and the people the faces already belong to are merged, keeping the first named one, and a new person is created when there is none yet.',
     history: new HistoryBuilder().added('v4.0.0').beta('v4.0.0'),
   })
   groupFaces(@Auth() auth: AuthDto, @Body() dto: FaceGroupDto): Promise<PersonResponseDto> {

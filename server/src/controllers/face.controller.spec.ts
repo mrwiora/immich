@@ -25,7 +25,7 @@ describe(FaceController.name, () => {
       expect(ctx.authenticate).toHaveBeenCalled();
     });
 
-    it('should require at least two faces', async () => {
+    it('should require a second face or a person', async () => {
       const { status } = await request(ctx.getHttpServer())
         .post('/faces/group')
         .send({ faceIds: [newUuid()] });
@@ -40,6 +40,21 @@ describe(FaceController.name, () => {
         .send({ faceIds: [id, id] });
       expect(status).toBe(400);
       expect(body).toEqual(errorDto.validationError([{ path: ['faceIds'], message: 'Items must be unique' }]));
+    });
+
+    it('should accept a single face with a person', async () => {
+      const dto = { faceIds: [newUuid()], personIds: [newUuid()] };
+      const { status } = await request(ctx.getHttpServer()).post('/faces/group').send(dto);
+      expect(status).toBe(200);
+      expect(service.groupFaces).toHaveBeenCalledWith(undefined, dto);
+    });
+
+    it('should require a face', async () => {
+      const { status } = await request(ctx.getHttpServer())
+        .post('/faces/group')
+        .send({ faceIds: [], personIds: [newUuid(), newUuid()] });
+      expect(status).toBe(400);
+      expect(service.groupFaces).not.toHaveBeenCalled();
     });
 
     it('should group faces', async () => {

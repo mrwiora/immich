@@ -5,7 +5,7 @@ import type { MessageFormatter } from 'svelte-i18n';
 
 export const getFolderActions = ($t: MessageFormatter, { path, hasAssets }: { path: string; hasAssets: boolean }) => {
   const GroupFaces: ActionItem = {
-    title: $t('group_folder_faces'),
+    title: $t('group_faces_title'),
     icon: mdiAccountGroup,
     $if: () => hasAssets,
     onAction: () => modalManager.show(FolderFacesModal, { path }),

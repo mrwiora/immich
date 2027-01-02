@@ -20,4 +20,18 @@ describe('canGroupFaces', () => {
 
     expect(canGroupFaces([factory.face({ person }), factory.face({ person })])).toBe(false);
   });
+
+  it('allows a single face together with a selected person', () => {
+    expect(canGroupFaces([factory.face()], [factory.person()])).toBe(true);
+  });
+
+  it('needs a face when people are selected', () => {
+    expect(canGroupFaces([], [factory.person(), factory.person()])).toBe(false);
+  });
+
+  it('rejects a face that already belongs to the selected person', () => {
+    const person = factory.person();
+
+    expect(canGroupFaces([factory.face({ person })], [person])).toBe(false);
+  });
 });

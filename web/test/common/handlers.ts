@@ -315,7 +315,7 @@ export const createHandlers = (data: MockData): Handlers => {
     },
     getFaces: ({ params }) => ({ json: data.getFaces(params.id) }),
     deleteFace: ({ params }) => (data.deleteFace(params.id) ? { status: 204 } : notFound),
-    groupFaces: ({ body }) => ({ json: data.groupFaces(body.faceIds) }),
+    groupFaces: ({ body }) => ({ json: data.groupFaces(body) }),
     reassignFacesById: ({ params, body }) => {
       const person = data.reassignFace(body.id, params.id);
       return person ? { json: person } : notFound;

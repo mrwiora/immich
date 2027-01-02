@@ -796,6 +796,38 @@ describe(PersonService.name, () => {
       expect(people.map(({ personGroupId }) => personGroupId)).toEqual([named.personGroupId]);
     });
 
+    it('should assign a single face to an existing person', async () => {
+      const { sut, ctx } = setup();
+      ctx.getMock(JobRepository).queueAll.mockResolvedValue();
+      const { user } = await ctx.newUser();
+      const { person } = await ctx.newPerson({ ownerId: user.id, name: 'Alice' });
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      const faceId = await newGroupFace(ctx, asset.id);
+
+      await expect(
+        sut.groupFaces(factory.auth({ user }), { faceIds: [faceId], personIds: [person.personGroupId] }),
+      ).resolves.toEqual(expect.objectContaining({ id: person.personGroupId }));
+
+      const groupIds = await getGroupIds(ctx, asset.id, user.id);
+      expect(groupIds.get(faceId)).toBe(person.personGroupId);
+    });
+
+    it('should not assign a face to a person of another user', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const { user: user2 } = await ctx.newUser();
+      const { person } = await ctx.newPerson({ ownerId: user2.id });
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      const faceId = await newGroupFace(ctx, asset.id);
+
+      await expect(
+        sut.groupFaces(factory.auth({ user }), { faceIds: [faceId], personIds: [person.personGroupId] }),
+      ).rejects.toThrow('Person not found');
+
+      const groupIds = await getGroupIds(ctx, asset.id, user.id);
+      expect(groupIds.get(faceId)).toBeNull();
+    });
+
     it('should not group faces of another user', async () => {
       const { sut, ctx } = setup();
       const { user } = await ctx.newUser();

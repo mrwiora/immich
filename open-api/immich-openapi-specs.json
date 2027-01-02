@@ -7573,7 +7573,7 @@
     },
     "/faces/group": {
       "post": {
-        "description": "Assign all of the given faces to one person. People the faces already belong to are merged, keeping the first named one, and a new person is created when none of the faces has a person yet.",
+        "description": "Assign all of the given faces to one person. The given people and the people the faces already belong to are merged, keeping the first named one, and a new person is created when there is none yet.",
         "operationId": "groupFaces",
         "parameters": [],
         "requestBody": {
@@ -24910,7 +24910,16 @@
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
               "type": "string"
             },
-            "minItems": 2,
+            "minItems": 1,
+            "type": "array"
+          },
+          "personIds": {
+            "description": "IDs of existing people that are the same person as the faces",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
             "type": "array"
           }
         },

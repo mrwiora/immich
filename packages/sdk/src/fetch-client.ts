@@ -1912,6 +1912,8 @@ export type AssetFaceCreateDto = {
 export type FaceGroupDto = {
     /** IDs of the faces that belong to the same person */
     faceIds: string[];
+    /** IDs of existing people that are the same person as the faces */
+    personIds?: string[];
 };
 export type AssetFaceDeleteDto = {
     /** Force delete even if person has other faces */

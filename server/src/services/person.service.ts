@@ -931,7 +931,7 @@ export class PersonService extends BaseService {
     return results.values().toArray();
   }
 
-  async groupFaces(auth: AuthDto, { faceIds }: FaceGroupDto): Promise<PersonResponseDto> {
+  async groupFaces(auth: AuthDto, { faceIds, personIds = [] }: FaceGroupDto): Promise<PersonResponseDto> {
     await this.requireAccess({ auth, permission: Permission.PersonReassign, ids: faceIds });
 
     const faces = await this.personRepository.getFacesForGroup(faceIds, { viewingUserId: auth.user.id });
@@ -941,6 +941,10 @@ export class PersonService extends BaseService {
 
     const facesById = new Map(faces.map((face) => [face.id, face]));
     const people = new Map<string, { personGroupId: string; name: string }>();
+    for (const id of personIds) {
+      people.set(id, await this.findOrFail(auth, id));
+    }
+
     const unassignedFaceIds: string[] = [];
     for (const id of faceIds) {
       const person = facesById.get(id)?.person;

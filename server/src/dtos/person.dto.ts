@@ -259,9 +259,18 @@ export class FaceDto extends createZodDto({
   id: z.uuidv4().describe('Face ID'),
 }) {}
 
-export class FaceGroupDto extends createZodDto({
-  faceIds: uniqueIds.min(2).describe('IDs of the faces that belong to the same person'),
-}) {}
+const FaceGroupSchema = z
+  .object({
+    faceIds: uniqueIds.min(1).describe('IDs of the faces that belong to the same person'),
+    personIds: uniqueIds.optional().describe('IDs of existing people that are the same person as the faces'),
+  })
+  .refine(({ faceIds, personIds = [] }) => faceIds.length + personIds.length > 1, {
+    error: 'At least two faces, or a face and a person, are required',
+    path: ['faceIds'],
+  })
+  .meta({ id: 'FaceGroupDto' });
+
+export class FaceGroupDto extends createZodDto(FaceGroupSchema) {}
 
 export class AssetFaceCreateDto extends createZodDto(AssetFaceCreateSchema) {}
 
