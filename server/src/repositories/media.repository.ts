@@ -7,6 +7,7 @@ import { Duration } from 'luxon';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import { Writable } from 'node:stream';
+import { finished } from 'node:stream/promises';
 import { Exif } from 'src/database.js';
 import {
   AacProfile,
@@ -365,12 +366,13 @@ export class MediaRepository {
   async getVideoFrame(input: string, options: TranscodeCommand): Promise<Buffer> {
     const chunks: Buffer[] = [];
     const output = new Writable({
+      autoDestroy: false,
       write(chunk: Buffer, _encoding, callback) {
         chunks.push(chunk);
         callback();
       },
     });
-    await this.transcode(input, output, options);
+    await Promise.all([this.transcode(input, output, options), finished(output)]);
     return Buffer.concat(chunks);
   }
 

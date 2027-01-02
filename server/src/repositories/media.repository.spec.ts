@@ -1,6 +1,7 @@
 import type { Pixels } from '@immich/native-core';
 import ffmpeg, { FfprobeData } from 'fluent-ffmpeg';
 import { mkdtempDisposableSync, statSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AssetEditAction, AssetEditActionItem, MirrorAxis } from 'src/dtos/editing.dto.js';
@@ -281,6 +282,43 @@ describe(MediaRepository.name, () => {
       const { videoStreams } = await sut.probe('/path/to/video');
 
       expect(videoStreams[0]).toMatchObject({ timeBase: 1_000_000, timeBaseNum: 33_333 });
+    });
+  });
+
+  describe('getVideoFrame', () => {
+    const options = {
+      inputOptions: [],
+      outputOptions: [],
+      twoPass: false,
+      progress: { frameCount: 1, percentInterval: 5 },
+    };
+    let directory: string;
+
+    const useFfmpeg = async (script: string) => {
+      const path = join(directory, 'ffmpeg');
+      await writeFile(path, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+      ffmpeg.setFfmpegPath(path);
+    };
+
+    beforeEach(async () => {
+      directory = await mkdtemp(join(tmpdir(), 'media-repository-'));
+    });
+
+    afterEach(async () => {
+      ffmpeg.setFfmpegPath('ffmpeg');
+      await rm(directory, { recursive: true });
+    });
+
+    it('should return the frame when ffmpeg exits long after closing its output', async () => {
+      await useFfmpeg('printf frame; exec 1>&-; sleep 0.2');
+
+      await expect(sut.getVideoFrame('video.mp4', options)).resolves.toEqual(Buffer.from('frame'));
+    });
+
+    it('should fail when ffmpeg fails after writing output', async () => {
+      await useFfmpeg('printf frame; exec 1>&-; sleep 0.2; exit 1');
+
+      await expect(sut.getVideoFrame('video.mp4', options)).rejects.toThrow('ffmpeg exited with code 1');
     });
   });
 
