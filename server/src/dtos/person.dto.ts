@@ -6,7 +6,7 @@ import { HistoryBuilder } from 'src/decorators.js';
 import { BulkIdsSchema } from 'src/dtos/asset-ids.response.dto.js';
 import { AssetEditActionItem } from 'src/dtos/editing.dto.js';
 import { UserResponseSchema, mapUser } from 'src/dtos/user.dto.js';
-import { SharingDirectionSchema, SourceTypeSchema } from 'src/enum.js';
+import { AssetType, AssetTypeSchema, SharingDirectionSchema, SourceTypeSchema } from 'src/enum.js';
 import { AssetFaceTable } from 'src/schema/tables/asset-face.table.js';
 import type { ImageDimensions, MaybeDehydrated } from 'src/types.js';
 import { asDateString, asDateTimeString } from 'src/utils/date.js';
@@ -181,6 +181,10 @@ const AssetFaceResponseSchema = z
       .min(0)
       .nullish()
       .describe('Position in milliseconds of the video frame the face was detected in'),
+    appearances: z
+      .array(z.int().min(0))
+      .nullish()
+      .describe('Positions in milliseconds of all sampled video frames the person was seen in'),
     sourceType: SourceTypeSchema.optional(),
     person: PersonResponseSchema.nullable(),
   })
@@ -188,6 +192,17 @@ const AssetFaceResponseSchema = z
   .meta({ id: 'AssetFaceResponseDto' });
 
 export class AssetFaceResponseDto extends createZodDto(AssetFaceResponseSchema) {}
+
+const FaceWithAssetResponseSchema = AssetFaceResponseSchema.extend({
+  assetId: z.uuidv4().describe('ID of the asset the face was found in'),
+  assetType: AssetTypeSchema,
+  originalFileName: z.string().describe('Original file name of the asset'),
+  duration: z.int().min(0).nullable().describe('Video duration in milliseconds (null for images)'),
+})
+  .describe('Face with the asset it was found in')
+  .meta({ id: 'FaceWithAssetResponseDto' });
+
+export class FaceWithAssetResponseDto extends createZodDto(FaceWithAssetResponseSchema) {}
 
 const AssetFaceUpdateItemSchema = z
   .object({
@@ -249,6 +264,19 @@ export class AssetFaceUpdateDto extends createZodDto({
 export class FaceDto extends createZodDto({
   id: z.uuidv4().describe('Face ID'),
 }) {}
+
+const FaceGroupSchema = z
+  .object({
+    faceIds: uniqueIds.min(1).describe('IDs of the faces that belong to the same person'),
+    personIds: uniqueIds.optional().describe('IDs of existing people that are the same person as the faces'),
+  })
+  .refine(({ faceIds, personIds = [] }) => faceIds.length + personIds.length > 1, {
+    error: 'At least two faces, or a face and a person, are required',
+    path: ['faceIds'],
+  })
+  .meta({ id: 'FaceGroupDto' });
+
+export class FaceGroupDto extends createZodDto(FaceGroupSchema) {}
 
 export class AssetFaceCreateDto extends createZodDto(AssetFaceCreateSchema) {}
 
@@ -354,6 +382,7 @@ function mapFacesWithoutPerson(
       assetDimensions ?? { width: face.imageWidth, height: face.imageHeight },
     ),
     frameTimestamp: face.frameTimestamp,
+    appearances: face.appearances,
     sourceType: face.sourceType,
   };
 }
@@ -366,5 +395,23 @@ export function mapFaces(
   return {
     ...mapFacesWithoutPerson(face, edits, assetDimensions),
     person: face.person ? mapPerson(face.person) : null,
+  };
+}
+
+export function mapFaceWithAsset(
+  face: AssetFace & {
+    edits: AssetEditActionItem[];
+    assetType: AssetType;
+    originalFileName: string;
+    duration: number | null;
+  },
+  assetDimensions: ImageDimensions,
+): FaceWithAssetResponseDto {
+  return {
+    ...mapFaces(face, face.edits, assetDimensions),
+    assetId: face.assetId,
+    assetType: face.assetType,
+    originalFileName: face.originalFileName,
+    duration: face.duration,
   };
 }

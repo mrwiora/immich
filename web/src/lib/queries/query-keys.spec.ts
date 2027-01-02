@@ -46,6 +46,7 @@ import { searchPasskeysQuery } from '#lib/queries/passkey.query.ts';
 import {
   getAllPeoplePagesQuery,
   getAllPeopleQuery,
+  getPersonFacesQuery,
   getPersonQuery,
   getPersonStatisticsQuery,
   getUsersForPeopleQuery,
@@ -100,6 +101,7 @@ import {
 } from '#lib/queries/user.query.ts';
 import {
   getAssetsByOriginalPathQuery,
+  getFacesByOriginalPathQuery,
   getFolderTreeQuery,
   getUniqueOriginalPathsQuery,
 } from '#lib/queries/view.query.ts';
@@ -174,6 +176,7 @@ const queries: Record<string, QueryFactory> = {
   getAllPeopleQuery: () => getAllPeopleQuery({ withHidden: true }),
   getAllPeoplePagesQuery: () => getAllPeoplePagesQuery({ withHidden: true }),
   getPersonQuery: () => getPersonQuery(id),
+  getPersonFacesQuery: () => getPersonFacesQuery(id),
   getPersonStatisticsQuery: () => getPersonStatisticsQuery(id),
   getUsersForPeopleQuery: () => getUsersForPeopleQuery({ personId: id }),
   searchPluginMethodsQuery: () => searchPluginMethodsQuery({ trigger: WorkflowTrigger.AssetCreate }),
@@ -221,6 +224,7 @@ const queries: Record<string, QueryFactory> = {
   getUniqueOriginalPathsQuery: () => getUniqueOriginalPathsQuery(),
   getFolderTreeQuery: () => getFolderTreeQuery(),
   getAssetsByOriginalPathQuery: () => getAssetsByOriginalPathQuery('/photos/2024'),
+  getFacesByOriginalPathQuery: () => getFacesByOriginalPathQuery('/photos/2024'),
   searchWorkflowsQuery: () => searchWorkflowsQuery(),
   getWorkflowQuery: () => getWorkflowQuery(id),
   getWorkflowForShareQuery: () => getWorkflowForShareQuery(id),

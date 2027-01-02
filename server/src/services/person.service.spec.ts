@@ -1553,8 +1553,13 @@ describe(PersonService.name, () => {
         );
         expect(mocks.person.refreshFaces).toHaveBeenCalledWith(
           [
-            expect.objectContaining({ id: faceId1, boundingBoxX2: 300, frameTimestamp: 7500, imageWidth: 1920 }),
-            expect.objectContaining({ id: faceId2, boundingBoxX1: 500, frameTimestamp: 12_500, imageWidth: 1920 }),
+            expect.objectContaining({
+              id: faceId1,
+              boundingBoxX2: 300,
+              frameTimestamp: 7500,
+              appearances: [2500, 7500],
+            }),
+            expect.objectContaining({ id: faceId2, boundingBoxX1: 500, frameTimestamp: 12_500, appearances: [12_500] }),
           ],
           [],
           [
@@ -1579,7 +1584,54 @@ describe(PersonService.name, () => {
         await sut.handleDetectFaces({ id: asset.id });
 
         expect(mocks.person.refreshFaces).not.toHaveBeenCalled();
+        expect(mocks.person.updateAppearances).toHaveBeenCalledWith(asset.faces[0].id, [7500]);
         expect(mocks.job.queueAll).not.toHaveBeenCalled();
+      });
+
+      it('should keep similar people apart when they are in the same frame', async () => {
+        const asset = AssetFactory.from({ type: AssetType.Video, duration: 20_000 })
+          .file({ type: AssetFileType.Preview })
+          .exif()
+          .build();
+        mocks.assetJob.getForDetectFacesJob.mockResolvedValue(getVideoForDetectedFaces(asset));
+        const frame = (...faces: ReturnType<typeof detectedFace>[]) => ({ imageHeight: 1080, imageWidth: 1920, faces });
+        mocks.machineLearning.detectFaces
+          .mockResolvedValueOnce(frame(detectedFace('[1, 0, 0]', 100, 300), detectedFace('[0.9, 0.4, 0]', 500, 690)))
+          .mockResolvedValueOnce(frame(detectedFace('[0.9, 0.41, 0]', 500, 600)))
+          .mockResolvedValue(frame());
+
+        await sut.handleDetectFaces({ id: asset.id });
+
+        expect(mocks.person.refreshFaces).toHaveBeenCalledWith(
+          expect.arrayContaining([
+            expect.objectContaining({ boundingBoxX1: 100, appearances: [2500] }),
+            expect.objectContaining({ boundingBoxX1: 500, appearances: [2500, 7500] }),
+          ]),
+          [],
+          expect.anything(),
+        );
+      });
+
+      it('should join groups that a later face connects', async () => {
+        const asset = AssetFactory.from({ type: AssetType.Video, duration: 20_000 })
+          .file({ type: AssetFileType.Preview })
+          .exif()
+          .build();
+        mocks.assetJob.getForDetectFacesJob.mockResolvedValue(getVideoForDetectedFaces(asset));
+        const frame = (...faces: ReturnType<typeof detectedFace>[]) => ({ imageHeight: 1080, imageWidth: 1920, faces });
+        mocks.machineLearning.detectFaces
+          .mockResolvedValueOnce(frame(detectedFace('[1, 0, 0]', 100, 400)))
+          .mockResolvedValueOnce(frame(detectedFace('[0, 1, 0]', 100, 300)))
+          .mockResolvedValueOnce(frame(detectedFace('[1, 1, 0]', 100, 200)))
+          .mockResolvedValue(frame());
+
+        await sut.handleDetectFaces({ id: asset.id });
+
+        expect(mocks.person.refreshFaces).toHaveBeenCalledWith(
+          [expect.objectContaining({ boundingBoxX2: 400, frameTimestamp: 2500, appearances: [2500, 7500, 12_500] })],
+          [],
+          expect.anything(),
+        );
       });
 
       it('should skip frames that cannot be extracted', async () => {
@@ -2322,6 +2374,7 @@ describe(PersonService.name, () => {
         imageHeight: 500,
         imageWidth: 400,
         frameTimestamp: null,
+        appearances: null,
         sourceType: SourceType.MachineLearning,
         person: mapPerson(person),
       });

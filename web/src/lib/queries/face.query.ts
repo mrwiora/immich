@@ -1,7 +1,14 @@
 import { asMutation, queryClient } from '#lib/queries/client.ts';
 import { QueryKeys } from '#lib/queries/query-keys.ts';
 import { removeById } from '#lib/utils/array-utils.ts';
-import { createFace, deleteFace, getFaces, reassignFacesById, type AssetFaceResponseDto } from '@immich/sdk';
+import {
+  createFace,
+  deleteFace,
+  getFaces,
+  groupFaces,
+  reassignFacesById,
+  type AssetFaceResponseDto,
+} from '@immich/sdk';
 import { queryOptions } from '@tanstack/svelte-query';
 
 export const getFacesQuery = (assetId: string) =>
@@ -22,6 +29,17 @@ export const deleteFaceMutation = () =>
     onSuccess: (_, [{ id }]) =>
       queryClient.setQueriesData<AssetFaceResponseDto[]>({ queryKey: QueryKeys.faces() }, removeById(id)),
     meta: { error: { toast: 'error_delete_face' } },
+  });
+
+export const groupFacesMutation = () =>
+  asMutation(groupFaces, {
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: QueryKeys.faces() }),
+        queryClient.invalidateQueries({ queryKey: QueryKeys.folderFaces() }),
+        queryClient.invalidateQueries({ queryKey: QueryKeys.people() }),
+      ]),
+    meta: { success: { toast: 'faces_grouped' }, error: { toast: 'errors.unable_to_group_faces' } },
   });
 
 export const reassignFacesByIdMutation = () =>

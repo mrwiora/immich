@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Insertable } from 'kysely';
-import { isUndefined, omitBy } from 'lodash-es';
+import { isEqual, isUndefined, omitBy } from 'lodash-es';
 import { Chunked, OnJob } from 'src/decorators.js';
 import { BulkIdErrorReason, BulkIdResponseDto } from 'src/dtos/asset-ids.response.dto.js';
 import { AuthDto } from 'src/dtos/auth.dto.js';
@@ -11,6 +11,8 @@ import {
   AssetFaceResponseDto,
   AssetFaceUpdateDto,
   FaceDto,
+  FaceGroupDto,
+  FaceWithAssetResponseDto,
   MergePersonDto,
   PeopleDeleteDto,
   PeopleResponseDto,
@@ -26,6 +28,7 @@ import {
   PersonUsersDeleteDto,
   PersonUsersResponseDto,
   PersonUsersSearchDto,
+  mapFaceWithAsset,
   mapFaces,
   mapPerson,
   mapPersonUsers,
@@ -62,7 +65,13 @@ import { mimeTypes } from 'src/utils/mime-types.js';
 import { batched, findOrFail, hasSomeDefined, isFacialRecognitionEnabled } from 'src/utils/misc.js';
 import { FaceBoundingBox, getOutputDimensions, inverseTransformFaceBoundingBox } from 'src/utils/transform.js';
 
-type DetectedFace = Face & { imageWidth: number; imageHeight: number; frameTimestamp: number | null };
+type DetectedFace = Face & {
+  imageWidth: number;
+  imageHeight: number;
+  frameTimestamp: number | null;
+  appearances: number[] | null;
+};
+type SampledFace = DetectedFace & { frameTimestamp: number };
 
 const personKey = ({ ownerId, personGroupId }: PersonId) => `${ownerId}/${personGroupId}`;
 const shareKey = ({ personId, sharedWithId }: { personId: string; sharedWithId: string }) =>
@@ -186,6 +195,17 @@ export class PersonService extends BaseService {
     const assetDimensions = getDimensions(asset);
 
     return faces.map((face) => mapFaces(face, asset.edits, assetDimensions));
+  }
+
+  async getFacesWithAsset(auth: AuthDto, personGroupId: string): Promise<FaceWithAssetResponseDto[]> {
+    await this.requirePersonAccess({
+      auth,
+      permission: Permission.PersonRead,
+      ids: [{ personGroupId, ownerId: auth.user.id }],
+    });
+    const faces = await this.personRepository.getFacesWithAsset(auth.user.id, personGroupId);
+
+    return faces.map((face) => mapFaceWithAsset(face, getDimensions(face)));
   }
 
   async createNewFeaturePhoto(changeFeaturePhoto: PersonId[]) {
@@ -508,7 +528,7 @@ export class PersonService extends BaseService {
       }
     }
 
-    for (const { boundingBox, embedding, imageWidth, imageHeight, frameTimestamp } of faces) {
+    for (const { boundingBox, embedding, imageWidth, imageHeight, frameTimestamp, appearances } of faces) {
       const detected = {
         boundingBoxX1: boundingBox.x1,
         boundingBoxY1: boundingBox.y1,
@@ -531,8 +551,12 @@ export class PersonService extends BaseService {
         embeddings.push({ faceId: match.id, embedding });
       } else if (!match) {
         const faceId = this.cryptoRepository.randomUUID();
-        facesToAdd.push({ ...box, id: faceId, assetId: asset.id, frameTimestamp });
+        facesToAdd.push({ ...box, id: faceId, assetId: asset.id, frameTimestamp, appearances });
         embeddings.push({ faceId, embedding });
+      }
+
+      if (match && appearances && !isEqual(match.appearances, appearances)) {
+        await this.personRepository.updateAppearances(match.id, appearances);
       }
     }
     const faceIdsToRemove = [...mlFaceIds];
@@ -564,7 +588,7 @@ export class PersonService extends BaseService {
   ): Promise<DetectedFace[]> {
     const { imageHeight, imageWidth, faces } = await this.machineLearningRepository.detectFaces(previewPath, options);
     this.logger.debug(`${faces.length} faces detected in ${previewPath}`);
-    return faces.map((face) => ({ ...face, imageWidth, imageHeight, frameTimestamp: null }));
+    return faces.map((face) => ({ ...face, imageWidth, imageHeight, frameTimestamp: null, appearances: null }));
   }
 
   private async detectVideoFrameFaces(
@@ -573,14 +597,22 @@ export class PersonService extends BaseService {
     { ffmpeg, image, machineLearning }: SystemConfig,
   ): Promise<DetectedFace[]> {
     const frameConfig = VideoFrameConfig.create({ ...ffmpeg, targetResolution: String(image.preview.size) });
-    const faces: DetectedFace[] = [];
+    const faces: SampledFace[] = [];
     for (const timestamp of timestamps) {
       const command = frameConfig.getFrameCommand(asset.videoStream, timestamp, asset.format ?? undefined);
       try {
         const frame = await this.mediaRepository.getVideoFrame(asset.originalPath, command);
         const result = await this.machineLearningRepository.detectFaces(frame, machineLearning.facialRecognition);
         const { imageHeight, imageWidth } = result;
-        faces.push(...result.faces.map((face) => ({ ...face, imageWidth, imageHeight, frameTimestamp: timestamp })));
+        faces.push(
+          ...result.faces.map((face) => ({
+            ...face,
+            imageWidth,
+            imageHeight,
+            frameTimestamp: timestamp,
+            appearances: null,
+          })),
+        );
       } catch (error: Error | unknown) {
         this.logger.warn(`Skipping frame at ${timestamp}ms of asset ${asset.id}: ${error}`);
       }
@@ -594,24 +626,41 @@ export class PersonService extends BaseService {
     return representatives;
   }
 
-  private groupVideoFaces(faces: DetectedFace[], maxDistance: number): DetectedFace[] {
+  private groupVideoFaces(faces: SampledFace[], maxDistance: number): DetectedFace[] {
+    type Group = { faces: SampledFace[]; embeddings: number[][]; timestamps: Set<number> };
     const quality = ({ boundingBox: { x1, y1, x2, y2 }, score }: DetectedFace) => (x2 - x1) * (y2 - y1) * score;
-    const groups: { representative: DetectedFace; embeddings: number[][] }[] = [];
+    const groups = new Set<Group>();
 
     for (const face of faces.toSorted((a, b) => quality(b) - quality(a))) {
       const embedding = JSON.parse(face.embedding) as number[];
-      const group = groups.find(({ embeddings }) =>
-        embeddings.some((other) => this.cosineDistance(embedding, other) <= maxDistance),
-      );
+      const current: Group = { faces: [face], embeddings: [embedding], timestamps: new Set([face.frameTimestamp]) };
+      const matches = [...groups]
+        .map((group) => ({
+          group,
+          distance: Math.min(...group.embeddings.map((other) => this.cosineDistance(embedding, other))),
+        }))
+        .filter(({ distance }) => distance <= maxDistance)
+        .toSorted((a, b) => a.distance - b.distance);
 
-      if (group) {
-        group.embeddings.push(embedding);
-      } else {
-        groups.push({ representative: face, embeddings: [embedding] });
+      for (const { group } of matches) {
+        const isSeenTogether = !group.timestamps.isDisjointFrom(current.timestamps);
+        if (isSeenTogether) {
+          continue;
+        }
+
+        current.faces.push(...group.faces);
+        current.embeddings.push(...group.embeddings);
+        current.timestamps = current.timestamps.union(group.timestamps);
+        groups.delete(group);
       }
+
+      groups.add(current);
     }
 
-    return groups.map(({ representative }) => representative);
+    return [...groups].map(({ faces, timestamps }) => ({
+      ...faces.toSorted((a, b) => quality(b) - quality(a))[0],
+      appearances: [...timestamps].toSorted((a, b) => a - b),
+    }));
   }
 
   private cosineDistance(a: number[], b: number[]): number {
@@ -928,6 +977,75 @@ export class PersonService extends BaseService {
     }
 
     return results.values().toArray();
+  }
+
+  async groupFaces(auth: AuthDto, { faceIds, personIds = [] }: FaceGroupDto): Promise<PersonResponseDto> {
+    await this.requireAccess({ auth, permission: Permission.PersonReassign, ids: faceIds });
+
+    const faces = await this.personRepository.getFacesForGroup(faceIds, { viewingUserId: auth.user.id });
+    if (faces.length !== faceIds.length) {
+      throw new BadRequestException('Face not found');
+    }
+
+    const facesById = new Map(faces.map((face) => [face.id, face]));
+    const people = new Map<string, { personGroupId: string; name: string }>();
+    for (const id of personIds) {
+      people.set(id, await this.findOrFail(auth, id));
+    }
+
+    const unassignedFaceIds: string[] = [];
+    for (const id of faceIds) {
+      const person = facesById.get(id)?.person;
+      if (person) {
+        people.set(person.personGroupId, person);
+      } else {
+        unassignedFaceIds.push(id);
+      }
+    }
+
+    if (people.size > 0) {
+      await this.requirePersonAccess({
+        auth,
+        permission: people.size > 1 ? Permission.PersonMerge : Permission.PersonUpdate,
+        ids: people
+          .keys()
+          .map((personGroupId) => ({ personGroupId, ownerId: auth.user.id }))
+          .toArray(),
+      });
+    }
+
+    const target = people.values().find(({ name }) => name) ?? people.values().next().value;
+    const { id: personGroupId } = target ? { id: target.personGroupId } : await this.create(auth, {});
+
+    if (people.size > 1) {
+      const sourceIds = people
+        .keys()
+        .filter((id) => id !== personGroupId)
+        .toArray();
+      const results = await this.mergePeople(auth, { ids: [personGroupId, ...sourceIds] });
+      if (results.some(({ success }) => !success)) {
+        throw new BadRequestException('Unable to merge all people of the given faces');
+      }
+    }
+
+    if (unassignedFaceIds.length > 0) {
+      await this.personRepository.reassignFaces({ faceIds: unassignedFaceIds, newPersonGroupId: personGroupId });
+    }
+
+    const person = await this.findOrFail(auth, personGroupId);
+    if (!person.faceAssetId) {
+      await this.createNewFeaturePhoto([person]);
+    }
+
+    if (unassignedFaceIds.length > 0) {
+      this.resourceRepository.send({
+        userIds: await this.getOwnerIds([personGroupId]),
+        changed: [Resource.people()],
+      });
+      this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.faces()] });
+    }
+
+    return mapPerson(person);
   }
 
   private findOrFail(auth: AuthDto, personGroupId: string) {

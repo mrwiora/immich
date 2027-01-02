@@ -2,12 +2,13 @@
   import ImageThumbnail from '#lib/components/assets/thumbnail/ImageThumbnail.svelte';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import AssetFacesModal from '#lib/modals/AssetFacesModal.svelte';
   import { Route } from '#lib/route.ts';
   import { locale } from '#lib/stores/preferences.store.ts';
   import { getPeopleThumbnailUrl } from '#lib/utils.ts';
   import { type AssetFaceResponseDto, type AssetResponseDto, type PersonResponseDto } from '@immich/sdk';
-  import { IconButton, Text } from '@immich/ui';
-  import { mdiEye, mdiEyeOff, mdiPencil, mdiPlus } from '@mdi/js';
+  import { Button, IconButton, Text, modalManager } from '@immich/ui';
+  import { mdiAccountGroup, mdiEye, mdiEyeOff, mdiPencil, mdiPlus } from '@mdi/js';
   import { DateTime } from 'luxon';
   import { t } from 'svelte-i18n';
   import { SvelteMap } from 'svelte/reactivity';
@@ -163,5 +164,20 @@
         </a>
       {/each}
     </div>
+
+    {#if isOwner && assetFaces.length > 0}
+      <Button
+        class="mt-3"
+        shape="round"
+        size="small"
+        color="secondary"
+        variant="ghost"
+        fullWidth
+        leadingIcon={mdiAccountGroup}
+        onclick={() => modalManager.show(AssetFacesModal, { asset })}
+      >
+        {$t('group_faces_title')}
+      </Button>
+    {/if}
   </section>
 {/if}

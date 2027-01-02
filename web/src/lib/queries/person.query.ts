@@ -5,6 +5,7 @@ import {
   createPerson,
   getAllPeople,
   getPerson,
+  getPersonFaces,
   getPersonStatistics,
   getUsersForPeople,
   mergePeople,
@@ -50,6 +51,13 @@ export const getPersonQuery = (id: string) =>
   queryOptions({
     queryKey: QueryKeys.person({ id }),
     queryFn: ({ signal }) => getPerson({ id }, { signal }),
+  });
+
+export const getPersonFacesQuery = (id: string) =>
+  queryOptions({
+    queryKey: QueryKeys.personFaces({ id }),
+    queryFn: ({ signal }) => getPersonFaces({ id }, { signal }),
+    staleTime: 0,
   });
 
 export const getPersonStatisticsQuery = (id: string) =>

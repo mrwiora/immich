@@ -22,6 +22,7 @@ import { PersonGroupTable } from 'src/schema/tables/person-group.table.js';
 import { PersonTable } from 'src/schema/tables/person.table.js';
 import {
   anyUuid,
+  asUuid,
   dummy,
   inSharedAlbum,
   removeUndefinedKeys,
@@ -192,6 +193,28 @@ const withFaceSearch = (eb: ExpressionBuilder<DB, 'asset_face'>) => {
     eb.selectFrom('face_search').selectAll('face_search').whereRef('face_search.faceId', '=', 'asset_face.id'),
   ).as('faceSearch');
 };
+
+export const selectFacesWithAsset = (db: Kysely<DB>, userId: string) =>
+  db
+    .selectFrom('asset')
+    .innerJoin('asset_face', 'asset_face.assetId', 'asset.id')
+    .leftJoin('asset_exif', 'asset_exif.assetId', 'asset.id')
+    .selectAll('asset_face')
+    .select([
+      'asset.type as assetType',
+      'asset.originalFileName',
+      'asset.duration',
+      'asset_exif.exifImageHeight',
+      'asset_exif.exifImageWidth',
+      'asset_exif.orientation',
+    ])
+    .select(withEdits)
+    .select(withPerson({ viewingUserId: userId }))
+    .where('asset.ownerId', '=', asUuid(userId))
+    .where('asset.visibility', '=', AssetVisibility.Timeline)
+    .where('asset.deletedAt', 'is', null)
+    .where('asset_face.deletedAt', 'is', null)
+    .where('asset_face.isVisible', 'is', true);
 
 @Injectable()
 export class PersonRepository {
@@ -542,6 +565,18 @@ export class PersonRepository {
       .where('asset_face.id', '=', id)
       .where('asset_face.deletedAt', 'is', null)
       .executeTakeFirstOrThrow();
+  }
+
+  @GenerateSql({ params: [[DummyValue.UUID], { viewingUserId: DummyValue.UUID }] })
+  @ChunkedArray()
+  getFacesForGroup(ids: string[], { viewingUserId }: WithPersonOptions) {
+    return this.db
+      .selectFrom('asset_face')
+      .select('asset_face.id')
+      .select(withPerson({ viewingUserId }))
+      .where('asset_face.id', 'in', ids)
+      .where('asset_face.deletedAt', 'is', null)
+      .execute();
   }
 
   @GenerateSql({ params: [DummyValue.UUID] })
@@ -948,6 +983,21 @@ export class PersonRepository {
       .where('asset_face.personGroupId', 'in', personGroupIds)
       .where('asset_face.deletedAt', 'is', null)
       .execute();
+  }
+
+  @GenerateSql({ params: [DummyValue.UUID, DummyValue.UUID] })
+  getFacesWithAsset(userId: string, personGroupId: string) {
+    return selectFacesWithAsset(this.db, userId)
+      .where('asset_face.personGroupId', '=', personGroupId)
+      .orderBy('asset.fileCreatedAt', 'desc')
+      .orderBy('asset_face.frameTimestamp')
+      .limit(250)
+      .execute();
+  }
+
+  @GenerateSql({ params: [DummyValue.UUID, [DummyValue.NUMBER]] })
+  async updateAppearances(faceId: string, appearances: number[]): Promise<void> {
+    await this.db.updateTable('asset_face').set({ appearances }).where('asset_face.id', '=', faceId).execute();
   }
 
   @GenerateSql({ params: [DummyValue.UUID] })

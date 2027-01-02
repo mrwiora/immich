@@ -24,6 +24,7 @@ export class AssetFaceFactory {
       boundingBoxY2: 200,
       deletedAt: null,
       frameTimestamp: null,
+      appearances: null,
       id: newUuid(),
       imageHeight: 500,
       imageWidth: 400,

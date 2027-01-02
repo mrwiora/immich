@@ -1015,6 +1015,29 @@ export class MockData {
     );
   }
 
+  groupFaces({ faceIds, personIds = [] }: { faceIds: string[]; personIds?: string[] }) {
+    const faces = [...this.faces.values()].flat().filter(({ id }) => faceIds.includes(id));
+    const people = [
+      ...personIds.flatMap((id) => this.people.get(id) ?? []),
+      ...faces.flatMap(({ person }) => person ?? []),
+    ];
+    const person = people.find(({ name }) => name) ?? people[0] ?? factory.person({ name: '' });
+    const mergedIds = new Set(people.map(({ id }) => id).filter((id) => id !== person.id));
+    for (const id of mergedIds) {
+      this.people.delete(id);
+    }
+    this.people.set(person.id, person);
+    for (const [assetId, assetFaces] of this.faces) {
+      this.faces.set(
+        assetId,
+        assetFaces.map((face) =>
+          faceIds.includes(face.id) || (face.person && mergedIds.has(face.person.id)) ? { ...face, person } : face,
+        ),
+      );
+    }
+    return person;
+  }
+
   reassignFace(id: string, personId: string) {
     const person = this.people.get(personId);
     for (const faces of this.faces.values()) {
@@ -1643,6 +1666,25 @@ export class MockData {
       originalPath.slice(0, originalPath.lastIndexOf('/')),
     );
     return [...new Set(folders)].sort((a, b) => a.localeCompare(b));
+  }
+
+  facesByOriginalPath(path: string) {
+    return this.assetsByOriginalPath(path).flatMap(({ id }) => this.getFacesWithAsset(id));
+  }
+
+  getPersonFaces(personId: string) {
+    return [...this.faces.keys()]
+      .flatMap((assetId) => this.getFacesWithAsset(assetId))
+      .filter(({ person }) => person?.id === personId);
+  }
+
+  private getFacesWithAsset(assetId: string) {
+    const asset = this.timelineAssets({}).find(({ id }) => id === assetId);
+    if (!asset) {
+      return [];
+    }
+    const { type: assetType, originalFileName, duration } = asset;
+    return this.getFaces(assetId).map((face) => ({ ...face, assetId, assetType, originalFileName, duration }));
   }
 
   assetsByOriginalPath(path: string) {

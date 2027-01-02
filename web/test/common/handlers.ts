@@ -296,6 +296,7 @@ export const createHandlers = (data: MockData): Handlers => {
       const person = data.getPerson(params.id);
       return person ? { json: person } : notFound;
     },
+    getPersonFaces: ({ params }) => ({ json: data.getPersonFaces(params.id) }),
     getPersonStatistics: ({ params }) => ({ json: data.personStatistics(params.id) }),
     getClusterGroupUsers: ({ params }) => ({ json: data.clusterGroupUsers(params.id) }),
     getClusterGroupRequests: () => ({ json: data.clusterGroupRequestList({ userId: data.user.id }) }),
@@ -315,6 +316,7 @@ export const createHandlers = (data: MockData): Handlers => {
     },
     getFaces: ({ params }) => ({ json: data.getFaces(params.id) }),
     deleteFace: ({ params }) => (data.deleteFace(params.id) ? { status: 204 } : notFound),
+    groupFaces: ({ body }) => ({ json: data.groupFaces(body) }),
     reassignFacesById: ({ params, body }) => {
       const person = data.reassignFace(body.id, params.id);
       return person ? { json: person } : notFound;
@@ -419,6 +421,7 @@ export const createHandlers = (data: MockData): Handlers => {
     getExploreData: () => ({ json: data.exploreData() }),
     getAssetsByCity: () => ({ json: data.assetsByCity() }),
     getUniqueOriginalPaths: () => ({ json: data.uniqueOriginalPaths() }),
+    getFacesByOriginalPath: ({ params }) => ({ json: data.facesByOriginalPath(params.path) }),
     getAssetsByOriginalPath: ({ params }) => ({ json: data.assetsByOriginalPath(params.path) }),
 
     getAllSharedLinks: () => ({ json: data.sharedLinkList() }),

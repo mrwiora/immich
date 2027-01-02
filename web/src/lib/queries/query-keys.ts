@@ -125,6 +125,7 @@ export const QueryKeys = {
   peoplePages: (params: PeopleParams) => [...QueryKeys.people(params), 'pages'],
   peopleUsers: (params: Parameters<typeof getUsersForPeople>[0]) => [...QueryKeys.people(), 'users', params],
   person: ({ id }: IdParams) => [...QueryKeys.people(), id],
+  personFaces: ({ id }: IdParams) => [...QueryKeys.person({ id }), 'faces'],
   personStatistics: ({ id }: IdParams) => [...QueryKeys.person({ id }), 'statistics'],
 
   // plugins
@@ -185,6 +186,7 @@ export const QueryKeys = {
 
   // folders
   folderAssets: (params: { path?: string }) => ['view', 'folder', params],
+  folderFaces: (...params: [{ path: string }?]) => ['view', 'folder', 'faces', ...params],
   folderPaths: () => ['view', 'folder', 'unique-paths'],
 
   // workflows

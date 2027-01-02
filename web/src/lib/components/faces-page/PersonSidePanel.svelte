@@ -8,7 +8,6 @@
   import { deleteFaceMutation, getFacesQuery, reassignFacesByIdMutation } from '#lib/queries/face.query.ts';
   import { createPersonMutation } from '#lib/queries/person.query.ts';
   import { getPeopleThumbnailUrl } from '#lib/utils.ts';
-  import { zoomImageToBase64 } from '#lib/utils/people-utils.ts';
   import { getPersonNameWithHiddenValue } from '#lib/utils/person.ts';
   import { AssetTypeEnum, type AssetFaceResponseDto, type PersonResponseDto } from '@immich/sdk';
   import { Icon, IconButton, LoadingSpinner, shortcut, toastManager } from '@immich/ui';
@@ -18,6 +17,7 @@
   import { fly } from 'svelte/transition';
   import ImageThumbnail from '../assets/thumbnail/ImageThumbnail.svelte';
   import AssignFaceSidePanel from './AssignFaceSidePanel.svelte';
+  import UnassignedFaceThumbnail from './UnassignedFaceThumbnail.svelte';
 
   interface Props {
     assetId: string;
@@ -272,29 +272,14 @@
                     hidden={face.person.isHidden}
                   />
                 {:else}
-                  {#await zoomImageToBase64(face, assetId, assetType, assetViewerManager.imgRef)}
-                    <ImageThumbnail
-                      curve
-                      shadow
-                      highlighted={isHighlighted}
-                      url="/src/lib/assets/no-thumbnail.png"
-                      altText={$t('face_unassigned')}
-                      title={$t('face_unassigned')}
-                      widthStyle="90px"
-                      heightStyle="90px"
-                    />
-                  {:then data}
-                    <ImageThumbnail
-                      curve
-                      shadow
-                      highlighted={isHighlighted}
-                      url={data === null ? '/src/lib/assets/no-thumbnail.png' : data}
-                      altText={$t('face_unassigned')}
-                      title={$t('face_unassigned')}
-                      widthStyle="90px"
-                      heightStyle="90px"
-                    />
-                  {/await}
+                  <UnassignedFaceThumbnail
+                    {face}
+                    {assetId}
+                    {assetType}
+                    size={thumbnailWidth}
+                    photoViewer={assetViewerManager.imgRef}
+                    highlighted={isHighlighted}
+                  />
                 {/if}
               </div>
 

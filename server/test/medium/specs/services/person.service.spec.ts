@@ -3,7 +3,7 @@ import { Kysely } from 'kysely';
 import { DateTime } from 'luxon';
 import { AssetEditAction, MirrorAxis } from 'src/dtos/editing.dto.js';
 import { AssetFaceCreateDto, PersonSearchDto, PersonUserRole } from 'src/dtos/person.dto.js';
-import { AssetFileType, JobName } from 'src/enum.js';
+import { AssetFileType, AssetType, JobName } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { AssetEditRepository } from 'src/repositories/asset-edit.repository.js';
 import { AssetJobRepository } from 'src/repositories/asset-job.repository.js';
@@ -50,6 +50,18 @@ const setup = (db?: Kysely<DB>) => {
     ],
     mock: [ResourceRepository, JobRepository, LoggingRepository, StorageRepository, MachineLearningRepository],
   });
+};
+
+type Context = ReturnType<typeof setup>['ctx'];
+
+const newGroupFace = async (ctx: Context, assetId: string, personGroupId?: string) => {
+  const { assetFace } = await ctx.newAssetFace({ id: newUuid(), assetId, personGroupId });
+  return assetFace.id!;
+};
+
+const getGroupIds = async (ctx: Context, assetId: string, viewingUserId: string) => {
+  const faces = await ctx.get(PersonRepository).getFaces(assetId, { viewingUserId });
+  return new Map(faces.map((face) => [face.id, face.personGroupId]));
 };
 
 beforeAll(async () => {
@@ -729,6 +741,149 @@ describe(PersonService.name, () => {
           expect.objectContaining({ personGroupId: person1.personGroupId }),
           expect.objectContaining({ personGroupId: person2.personGroupId }),
         ]),
+      );
+    });
+  });
+
+  describe('groupFaces', () => {
+    it('should create a person for unassigned faces', async () => {
+      const { sut, ctx } = setup();
+      const jobMock = ctx.getMock(JobRepository);
+      jobMock.queueAll.mockResolvedValue();
+      const { user } = await ctx.newUser();
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      const { asset: other } = await ctx.newAsset({ ownerId: user.id });
+      const faceIds = [await newGroupFace(ctx, asset.id), await newGroupFace(ctx, other.id)];
+      const unrelated = await newGroupFace(ctx, asset.id);
+
+      const person = await sut.groupFaces(factory.auth({ user }), { faceIds });
+
+      const groupIds = await getGroupIds(ctx, asset.id, user.id);
+      expect(groupIds.get(faceIds[0])).toBe(person.id);
+      expect(groupIds.get(unrelated)).toBeNull();
+      const otherGroupIds = await getGroupIds(ctx, other.id, user.id);
+      expect(otherGroupIds.get(faceIds[1])).toBe(person.id);
+      expect(jobMock.queueAll).toHaveBeenCalledWith([
+        { name: JobName.PersonGenerateThumbnail, data: { ownerId: user.id, personGroupId: person.id } },
+      ]);
+    });
+
+    it('should merge existing people into the named one and assign the other faces to it', async () => {
+      const { sut, ctx } = setup();
+      ctx.getMock(JobRepository).queueAll.mockResolvedValue();
+      ctx.getMock(StorageRepository).unlink.mockResolvedValue();
+      const { user } = await ctx.newUser();
+      const { person: unnamed } = await ctx.newPerson({ ownerId: user.id, name: '' });
+      const { person: named } = await ctx.newPerson({ ownerId: user.id, name: 'Alice' });
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      const { asset: other } = await ctx.newAsset({ ownerId: user.id });
+      const faceIds = [
+        await newGroupFace(ctx, asset.id),
+        await newGroupFace(ctx, asset.id, unnamed.personGroupId),
+        await newGroupFace(ctx, asset.id, named.personGroupId),
+      ];
+      const elsewhere = await newGroupFace(ctx, other.id, unnamed.personGroupId);
+
+      await expect(sut.groupFaces(factory.auth({ user }), { faceIds })).resolves.toEqual(
+        expect.objectContaining({ id: named.personGroupId, name: 'Alice' }),
+      );
+
+      const groupIds = await getGroupIds(ctx, asset.id, user.id);
+      expect(faceIds.map((id) => groupIds.get(id))).toEqual(faceIds.map(() => named.personGroupId));
+      const otherGroupIds = await getGroupIds(ctx, other.id, user.id);
+      expect(otherGroupIds.get(elsewhere)).toBe(named.personGroupId);
+      const people = await Array.fromAsync(ctx.get(PersonRepository).getAll({ ownerId: user.id }));
+      expect(people.map(({ personGroupId }) => personGroupId)).toEqual([named.personGroupId]);
+    });
+
+    it('should assign a single face to an existing person', async () => {
+      const { sut, ctx } = setup();
+      ctx.getMock(JobRepository).queueAll.mockResolvedValue();
+      const { user } = await ctx.newUser();
+      const { person } = await ctx.newPerson({ ownerId: user.id, name: 'Alice' });
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      const faceId = await newGroupFace(ctx, asset.id);
+
+      await expect(
+        sut.groupFaces(factory.auth({ user }), { faceIds: [faceId], personIds: [person.personGroupId] }),
+      ).resolves.toEqual(expect.objectContaining({ id: person.personGroupId }));
+
+      const groupIds = await getGroupIds(ctx, asset.id, user.id);
+      expect(groupIds.get(faceId)).toBe(person.personGroupId);
+    });
+
+    it('should not assign a face to a person of another user', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const { user: user2 } = await ctx.newUser();
+      const { person } = await ctx.newPerson({ ownerId: user2.id });
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      const faceId = await newGroupFace(ctx, asset.id);
+
+      await expect(
+        sut.groupFaces(factory.auth({ user }), { faceIds: [faceId], personIds: [person.personGroupId] }),
+      ).rejects.toThrow('Person not found');
+
+      const groupIds = await getGroupIds(ctx, asset.id, user.id);
+      expect(groupIds.get(faceId)).toBeNull();
+    });
+
+    it('should not group faces of another user', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const { user: user2 } = await ctx.newUser();
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      const { asset: foreign } = await ctx.newAsset({ ownerId: user2.id });
+      const faceIds = [await newGroupFace(ctx, asset.id), await newGroupFace(ctx, foreign.id)];
+
+      await expect(sut.groupFaces(factory.auth({ user }), { faceIds })).rejects.toThrow(
+        'Not found or no person.reassign access',
+      );
+
+      const groupIds = await getGroupIds(ctx, asset.id, user.id);
+      expect(groupIds.get(faceIds[0])).toBeNull();
+    });
+  });
+
+  describe('getFacesWithAsset', () => {
+    it('should return the faces of a person in the assets of the user', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const { user: user2 } = await ctx.newUser({ clusterGroupId: user.clusterGroupId });
+      const { person } = await ctx.newPerson({ ownerId: user.id });
+      const { asset } = await ctx.newAsset({ ownerId: user.id, type: AssetType.Video, duration: 60_000 });
+      const { asset: foreign } = await ctx.newAsset({ ownerId: user2.id });
+      const { assetFace } = await ctx.newAssetFace({
+        id: newUuid(),
+        assetId: asset.id,
+        personGroupId: person.personGroupId,
+        frameTimestamp: 7500,
+        appearances: [7500, 12_500],
+      });
+      await ctx.newAssetFace({ assetId: foreign.id, personGroupId: person.personGroupId });
+      await ctx.newAssetFace({ assetId: asset.id });
+
+      await expect(sut.getFacesWithAsset(factory.auth({ user }), person.personGroupId)).resolves.toEqual([
+        expect.objectContaining({
+          id: assetFace.id,
+          assetId: asset.id,
+          assetType: AssetType.Video,
+          originalFileName: asset.originalFileName,
+          duration: 60_000,
+          frameTimestamp: 7500,
+          appearances: [7500, 12_500],
+        }),
+      ]);
+    });
+
+    it('should require access to the person', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const { user: user2 } = await ctx.newUser();
+      const { person } = await ctx.newPerson({ ownerId: user2.id });
+
+      await expect(sut.getFacesWithAsset(factory.auth({ user }), person.personGroupId)).rejects.toThrow(
+        'Not found or no person.read access',
       );
     });
   });

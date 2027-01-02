@@ -513,6 +513,7 @@ const createFolders = (page: Page) => {
 
   return {
     currentScrollTop,
+    groupFacesAction: page.getByRole('button', { name: 'group_faces_title', exact: true }),
 
     scrollTop: async () => {
       await expect.poll(currentScrollTop).toBeGreaterThan(0);
@@ -596,6 +597,9 @@ const createViewer = (page: Page) => {
     searchExistingPersonButton: page.getByLabel('search_for_existing_person', { exact: true }),
     facePickerSearch: page.getByPlaceholder('name_or_nickname'),
     facePickerPerson: (name: string) => page.getByRole('button').filter({ has: page.getByText(name, { exact: true }) }),
+    groupFacesAction: page.getByTestId('detail-panel').getByRole('button', { name: 'group_faces_title', exact: true }),
+    groupFacesButton: page.getByRole('button', { name: 'group_faces', exact: true }),
+    selectableFace: (name: string) => page.locator('button[aria-pressed]').and(page.getByLabel(name, { exact: true })),
     editFacesDoneButton: page.getByRole('button', { name: 'done', exact: true }),
     tag: (value: string) => page.getByTestId('detail-panel-tags').getByRole('link', { name: value, exact: true }),
     addTagButton: page.getByTestId('detail-panel-tags').getByRole('button', { name: 'add_tag', exact: true }),
