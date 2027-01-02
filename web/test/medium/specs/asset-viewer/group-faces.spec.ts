@@ -69,4 +69,42 @@ test.describe('group faces dialog', () => {
     await expect(app.viewer.selectableFace('Bob Smith')).toHaveCount(0);
     expect(api.groupFaces).toHaveBeenCalledWith({ body: { faceIds: faces.map(({ id }) => id) } });
   });
+
+  test('shows where the selected people appear and warns when they are seen together', async ({ page, data, app }) => {
+    const video = factory.asset({
+      type: AssetTypeEnum.Video,
+      originalFileName: 'party.mp4',
+      duration: 60_000,
+      width: 4000,
+      height: 3000,
+    });
+    const other = factory.asset({ type: AssetTypeEnum.Video, originalFileName: 'beach.mp4', duration: 30_000 });
+    const alice = factory.person({ name: 'Alice Johnson' });
+    data
+      .addAssets([video, other])
+      .addPeople(alice)
+      .addFaces(video.id, [
+        factory.face({ person: alice, frameTimestamp: 6000, appearances: [6000, 30_000] }),
+        factory.face({ frameTimestamp: 12_000, appearances: [12_000, 42_000] }),
+        factory.face({ frameTimestamp: 30_000, appearances: [30_000] }),
+      ])
+      .addFaces(other.id, factory.face({ person: alice, frameTimestamp: 3000, appearances: [3000] }));
+    await page.goto(Route.viewAsset({ id: video.id }));
+    await app.viewer.openDetailPanel();
+    await app.viewer.groupFacesAction.click();
+    const appearances = page.getByTestId('appearances');
+
+    await app.viewer.selectableFace('face_unassigned').first().click();
+    await expect(appearances).toContainText('party.mp4');
+    await expect(appearances).toContainText('0:12 +1');
+    await app.viewer.selectableFace('Alice Johnson').click();
+    await expect(appearances).toContainText('beach.mp4');
+    await expect(appearances.getByText('faces_seen_together_at')).toHaveCount(0);
+
+    await appearances.getByRole('group', { name: 'Alice Johnson' }).first().getByRole('button').last().click();
+    await expect(appearances.locator('video')).toHaveAttribute('src', /#t=30$/);
+
+    await app.viewer.selectableFace('face_unassigned').last().click();
+    await expect(appearances.getByText('faces_seen_together_at')).toBeVisible();
+  });
 });

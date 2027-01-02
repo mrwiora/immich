@@ -39,6 +39,8 @@ When several faces belong to the same person, they can be grouped in one step:
 
 Select the faces that are the same person and click _Group as one person_. To add faces to someone you already have, even just a single face, select that person in the list below the faces too. The people most similar to the first selected face come first.
 
+For everyone you select, _Where they appear_ lists the files they were found in. For videos it shows a timeline with the sampled frames the person was seen in; click a mark to play the video from there. If two of the selected people are visible in the same frame or photo, you are warned, because they can hardly be the same person. Videos that were scanned before this was recorded only show one mark per person until face detection is run again with _Refresh_.
+
 Faces without a person are assigned to the selected person, or to a new person if there is none. If you select different people, they are merged completely, including their faces in other photos and videos. The first selected person with a name is kept. Merging people can't be undone, so you are asked to confirm it first.
 
 ## How face detection works
@@ -49,7 +51,7 @@ Face detection sends the generated preview image to the machine learning service
 
 By default, faces in a video are only detected in its preview image, which is the first frame of the video. When _Video frame interval_ is set, the whole video is split into equally sized sections of at most that percentage of its duration, and a frame from the middle of each section is analyzed instead. For example, a value of 10 analyzes 10 frames spread evenly across the video, no matter how long it is.
 
-The same person usually appears in many of these frames, so only one face is kept per person and video: the frames are compared with each other using the _Maximum recognition distance_, and the largest, most confident face of each person is stored together with the position of its frame. This keeps a single video from creating many faces of the same person, which would otherwise satisfy _Minimum recognized faces_ on its own.
+The same person usually appears in many of these frames, so only one face is kept per person and video: the frames are compared with each other using the _Maximum recognition distance_, and the largest, most confident face of each person is stored together with the positions of all frames the person was seen in. Faces in the same frame are never treated as the same person. This keeps a single video from creating many faces of the same person, which would otherwise satisfy _Minimum recognized faces_ on its own.
 
 ## How facial recognition works
 

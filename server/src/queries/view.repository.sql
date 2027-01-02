@@ -38,6 +38,8 @@ order by
 select
   "asset_face".*,
   "asset"."type" as "assetType",
+  "asset"."originalFileName",
+  "asset"."duration",
   "asset_exif"."exifImageHeight",
   "asset_exif"."exifImageWidth",
   "asset_exif"."orientation",
@@ -146,10 +148,10 @@ where
   "asset"."ownerId" = $5::uuid
   and "asset"."visibility" = $6
   and "asset"."deletedAt" is null
-  and "asset"."originalPath" like $7
-  and "asset"."originalPath" not like $8
   and "asset_face"."deletedAt" is null
   and "asset_face"."isVisible" is true
+  and "asset"."originalPath" like $7
+  and "asset"."originalPath" not like $8
 order by
   "asset"."originalPath",
   "asset_face"."frameTimestamp",

@@ -1669,9 +1669,22 @@ export class MockData {
   }
 
   facesByOriginalPath(path: string) {
-    return this.assetsByOriginalPath(path).flatMap(({ id, type }) =>
-      this.getFaces(id).map((face) => ({ ...face, assetId: id, assetType: type })),
-    );
+    return this.assetsByOriginalPath(path).flatMap(({ id }) => this.getFacesWithAsset(id));
+  }
+
+  getPersonFaces(personId: string) {
+    return [...this.faces.keys()]
+      .flatMap((assetId) => this.getFacesWithAsset(assetId))
+      .filter(({ person }) => person?.id === personId);
+  }
+
+  private getFacesWithAsset(assetId: string) {
+    const asset = this.timelineAssets({}).find(({ id }) => id === assetId);
+    if (!asset) {
+      return [];
+    }
+    const { type: assetType, originalFileName, duration } = asset;
+    return this.getFaces(assetId).map((face) => ({ ...face, assetId, assetType, originalFileName, duration }));
   }
 
   assetsByOriginalPath(path: string) {

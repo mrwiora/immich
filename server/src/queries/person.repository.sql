@@ -1465,6 +1465,136 @@ where
   and "asset_face"."personGroupId" in ($6)
   and "asset_face"."deletedAt" is null
 
+-- PersonRepository.getFacesWithAsset
+select
+  "asset_face".*,
+  "asset"."type" as "assetType",
+  "asset"."originalFileName",
+  "asset"."duration",
+  "asset_exif"."exifImageHeight",
+  "asset_exif"."exifImageWidth",
+  "asset_exif"."orientation",
+  (
+    select
+      coalesce(json_agg(agg), '[]')
+    from
+      (
+        select
+          "asset_edit"."action",
+          "asset_edit"."parameters"
+        from
+          "asset_edit"
+        where
+          "asset_edit"."assetId" = "asset"."id"
+        order by
+          "asset_edit"."sequence" asc
+      ) as agg
+  ) as "edits",
+  (
+    select
+      to_json(obj)
+    from
+      (
+        select
+          "person".*,
+          (
+            select
+              coalesce(json_agg(agg), '[]')
+            from
+              (
+                select
+                  "person_user"."sharedById",
+                  "person_user"."role",
+                  "other"."name",
+                  "other"."birthDate"
+                from
+                  "person" as "other"
+                  inner join "person_user" on "person_user"."personGroupId" = "other"."personGroupId"
+                  and "person_user"."sharedById" = "other"."ownerId"
+                  and "person_user"."sharedWithId" = $1
+                where
+                  "other"."personGroupId" = "person"."personGroupId"
+              ) as agg
+          ) as "otherPeople",
+          (
+            select
+              coalesce(json_agg(agg), '[]')
+            from
+              (
+                select
+                  "id",
+                  "name",
+                  "email",
+                  "avatarColor",
+                  "profileImagePath",
+                  "profileChangedAt",
+                  "person_user"."role"
+                from
+                  "person_user"
+                  inner join "user" on "user"."id" = "person_user"."sharedById"
+                  and "user"."deletedAt" is null
+                where
+                  "person_user"."personGroupId" = "person"."personGroupId"
+                  and "person_user"."sharedWithId" = $2
+                order by
+                  "user"."name"
+              ) as agg
+          ) as "sharedBy",
+          (
+            select
+              coalesce(json_agg(agg), '[]')
+            from
+              (
+                select
+                  "id",
+                  "name",
+                  "email",
+                  "avatarColor",
+                  "profileImagePath",
+                  "profileChangedAt",
+                  "person_user"."role"
+                from
+                  "person_user"
+                  inner join "user" on "user"."id" = "person_user"."sharedWithId"
+                  and "user"."deletedAt" is null
+                where
+                  "person_user"."personGroupId" = "person"."personGroupId"
+                  and "person_user"."sharedById" = $3
+                order by
+                  "user"."name"
+              ) as agg
+          ) as "sharedWith"
+        from
+          "person"
+        where
+          "person"."personGroupId" = "asset_face"."personGroupId"
+          and "person"."ownerId" = $4
+      ) as obj
+  ) as "person"
+from
+  "asset"
+  inner join "asset_face" on "asset_face"."assetId" = "asset"."id"
+  left join "asset_exif" on "asset_exif"."assetId" = "asset"."id"
+where
+  "asset"."ownerId" = $5::uuid
+  and "asset"."visibility" = $6
+  and "asset"."deletedAt" is null
+  and "asset_face"."deletedAt" is null
+  and "asset_face"."isVisible" is true
+  and "asset_face"."personGroupId" = $7
+order by
+  "asset"."fileCreatedAt" desc,
+  "asset_face"."frameTimestamp"
+limit
+  $8
+
+-- PersonRepository.updateAppearances
+update "asset_face"
+set
+  "appearances" = $1
+where
+  "asset_face"."id" = $2
+
 -- PersonRepository.getRandomFace
 select
   "asset_face".*

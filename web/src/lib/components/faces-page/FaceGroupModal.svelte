@@ -1,28 +1,30 @@
 <script lang="ts">
   import SearchBar from '#lib/elements/SearchBar.svelte';
-  import { createQuery } from '#lib/queries/client.ts';
-  import { getAllPeopleQuery } from '#lib/queries/person.query.ts';
+  import { createQueries, createQuery } from '#lib/queries/client.ts';
+  import { getAllPeopleQuery, getPersonFacesQuery } from '#lib/queries/person.query.ts';
+  import { formatTimestamp, getTimestamps, type Subject } from '#lib/utils/face-appearances.ts';
   import { canGroupFaces, groupFaces } from '#lib/utils/face-group.ts';
   import { normalizeSearchString } from '#lib/utils/string-utils.ts';
-  import type { FolderFaceResponseDto, PersonResponseDto } from '@immich/sdk';
+  import type { FaceWithAssetResponseDto, PersonResponseDto } from '@immich/sdk';
   import { Button, HStack, Heading, LoadingSpinner, Modal, ModalBody, ModalFooter, Text } from '@immich/ui';
   import { mdiAccountGroup } from '@mdi/js';
   import { keepPreviousData } from '@tanstack/svelte-query';
-  import { groupBy, sortBy } from 'lodash-es';
+  import { groupBy, sortBy, uniqBy } from 'lodash-es';
   import { t } from 'svelte-i18n';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+  import FaceAppearances from './FaceAppearances.svelte';
   import FaceTile from './FaceTile.svelte';
 
   type Props = {
     description: string;
-    faces: FolderFaceResponseDto[] | undefined;
+    faces: FaceWithAssetResponseDto[] | undefined;
     isLoading: boolean;
     onClose: () => void;
   };
 
   const { description, faces = [], isLoading, onClose }: Props = $props();
 
-  const getTileId = ({ id, person }: FolderFaceResponseDto) => person?.id ?? id;
+  const getTileId = ({ id, person }: FaceWithAssetResponseDto) => person?.id ?? id;
   const tiles = $derived(
     sortBy(Object.values(groupBy(faces, getTileId)), ([face]) => !face.person).map((faces) => ({
       id: getTileId(faces[0]),
@@ -57,6 +59,40 @@
         normalizeSearchString(name ?? '').includes(normalizeSearchString(searchName)),
     ),
   );
+
+  const getCaption = (face: FaceWithAssetResponseDto, count: number) => {
+    if (face.person) {
+      return $t('faces_count', { values: { count } });
+    }
+
+    const [first, ...others] = getTimestamps(face);
+    return first === undefined ? undefined : formatTimestamp(first) + (others.length > 0 ? ` +${others.length}` : '');
+  };
+
+  const selectedPersonIds = $derived([
+    ...tiles.filter(({ id, face }) => face.person && selectedIds.has(id)).map(({ id }) => id),
+    ...selectedPeople.keys(),
+  ]);
+  const personFacesQueries = createQueries(() => ({ queries: selectedPersonIds.map((id) => getPersonFacesQuery(id)) }));
+  const subjects = $derived.by((): Subject[] => {
+    const people = selectedPersonIds.map((id, index) => {
+      const facesHere = faces.filter(({ person }) => person?.id === id);
+      const person = selectedPeople.get(id) ?? facesHere[0]?.person;
+      return {
+        id,
+        label: person?.name || $t('no_name'),
+        faces: uniqBy([...facesHere, ...(personFacesQueries[index]?.data ?? [])], 'id'),
+      };
+    });
+    const unassigned = selectedFaces
+      .filter(({ person }) => !person)
+      .map((face) => ({
+        id: face.id,
+        label: [$t('face_unassigned'), getCaption(face, 1)].filter(Boolean).join(' · '),
+        faces: [face],
+      }));
+    return [...unassigned, ...people];
+  });
 
   const handleToggleFace = (id: string) => {
     if (!selectedIds.delete(id)) {
@@ -97,7 +133,7 @@
           <FaceTile
             {face}
             person={face.person}
-            count={face.person ? count : undefined}
+            caption={getCaption(face, count)}
             selected={selectedIds.has(id)}
             onToggle={() => handleToggleFace(id)}
           />
@@ -120,18 +156,23 @@
   </ModalBody>
 
   <ModalFooter>
-    <HStack fullWidth>
-      <Button shape="round" color="secondary" fullWidth onclick={() => onClose()}>{$t('close')}</Button>
-      <Button
-        shape="round"
-        fullWidth
-        leadingIcon={mdiAccountGroup}
-        loading={isGrouping}
-        disabled={isGrouping || !isValid}
-        onclick={handleGroup}
-      >
-        {$t('group_faces')}
-      </Button>
-    </HStack>
+    <div class="flex w-full flex-col">
+      {#if subjects.length > 0}
+        <FaceAppearances {subjects} />
+      {/if}
+      <HStack fullWidth>
+        <Button shape="round" color="secondary" fullWidth onclick={() => onClose()}>{$t('close')}</Button>
+        <Button
+          shape="round"
+          fullWidth
+          leadingIcon={mdiAccountGroup}
+          loading={isGrouping}
+          disabled={isGrouping || !isValid}
+          onclick={handleGroup}
+        >
+          {$t('group_faces')}
+        </Button>
+      </HStack>
+    </div>
   </ModalFooter>
 </Modal>

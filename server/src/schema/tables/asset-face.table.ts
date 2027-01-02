@@ -89,6 +89,9 @@ export class AssetFaceTable {
   @Column({ type: 'integer', nullable: true })
   frameTimestamp!: number | null;
 
+  @Column({ type: 'integer', array: true, nullable: true })
+  appearances!: number[] | null;
+
   @Column({ default: SourceType.MachineLearning, enum: asset_face_source_type })
   sourceType!: Generated<SourceType>;
 

@@ -52,11 +52,13 @@ describe(ViewService.name, () => {
 
   describe('getFacesByOriginalPath', () => {
     it('should return faces with the asset they were found in', async () => {
-      const face = AssetFaceFactory.create({ frameTimestamp: 1500 });
+      const face = AssetFaceFactory.create({ frameTimestamp: 1500, appearances: [500, 1500] });
       mocks.view.getFacesByOriginalPath.mockResolvedValue([
         {
           ...getForAssetFace(face),
           assetType: AssetType.Video,
+          originalFileName: 'video.mp4',
+          duration: 10_000,
           edits: [],
           exifImageHeight: 500,
           exifImageWidth: 400,
@@ -70,6 +72,9 @@ describe(ViewService.name, () => {
           assetId: face.assetId,
           assetType: AssetType.Video,
           frameTimestamp: 1500,
+          appearances: [500, 1500],
+          originalFileName: 'video.mp4',
+          duration: 10_000,
           person: null,
         }),
       ]);

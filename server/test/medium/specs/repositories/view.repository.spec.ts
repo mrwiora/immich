@@ -87,6 +87,7 @@ describe(ViewRepository.name, () => {
           assetId: video.id,
           assetType: AssetType.Video,
           frameTimestamp: 1500,
+          originalFileName: video.originalFileName,
           person: null,
         }),
       ]);

@@ -20,6 +20,7 @@ import { BulkIdResponseDto } from 'src/dtos/asset-ids.response.dto.js';
 import type { AuthDto } from 'src/dtos/auth.dto.js';
 import {
   AssetFaceUpdateDto,
+  FaceWithAssetResponseDto,
   MergePersonDto,
   PeopleDeleteDto,
   PeopleResponseDto,
@@ -156,6 +157,17 @@ export class PersonController {
   })
   getPersonStatistics(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto): Promise<PersonStatisticsResponseDto> {
     return this.service.getStatistics(auth, id);
+  }
+
+  @Get(':id/faces')
+  @Authenticated({ permission: Permission.FaceRead })
+  @Endpoint({
+    summary: 'Get person faces',
+    description: 'Retrieve the newest faces of a person in the assets of the user, with the assets they were found in.',
+    history: new HistoryBuilder().added('v4.0.0').beta('v4.0.0'),
+  })
+  getPersonFaces(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto): Promise<FaceWithAssetResponseDto[]> {
+    return this.service.getFacesWithAsset(auth, id);
   }
 
   @Get(':id/thumbnail')

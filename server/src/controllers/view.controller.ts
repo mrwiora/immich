@@ -3,7 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import { AssetResponseDto } from 'src/dtos/asset-response.dto.js';
 import type { AuthDto } from 'src/dtos/auth.dto.js';
-import { FolderFaceResponseDto } from 'src/dtos/person.dto.js';
+import { FaceWithAssetResponseDto } from 'src/dtos/person.dto.js';
 import { ApiTag, Permission } from 'src/enum.js';
 import { Auth, Authenticated } from 'src/middleware/auth.guard.js';
 import { ViewService } from 'src/services/view.service.js';
@@ -42,7 +42,7 @@ export class ViewController {
     description: 'Retrieve the faces of all assets that are children of a specific folder.',
     history: new HistoryBuilder().added('v4.0.0').beta('v4.0.0'),
   })
-  getFacesByOriginalPath(@Auth() auth: AuthDto, @Query('path') path: string): Promise<FolderFaceResponseDto[]> {
+  getFacesByOriginalPath(@Auth() auth: AuthDto, @Query('path') path: string): Promise<FaceWithAssetResponseDto[]> {
     return this.service.getFacesByOriginalPath(auth, path);
   }
 }

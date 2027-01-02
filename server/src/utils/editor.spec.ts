@@ -65,6 +65,7 @@ const createFace = (params: Partial<AssetFace> = {}): AssetFace => ({
   imageWidth: 1000,
   imageHeight: 1000,
   frameTimestamp: null,
+  appearances: null,
   personGroupId: null,
   sourceType: SourceType.MachineLearning,
   person: null,

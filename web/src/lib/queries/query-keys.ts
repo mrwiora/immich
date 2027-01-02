@@ -125,6 +125,7 @@ export const QueryKeys = {
   peoplePages: (params: PeopleParams) => [...QueryKeys.people(params), 'pages'],
   peopleUsers: (params: Parameters<typeof getUsersForPeople>[0]) => [...QueryKeys.people(), 'users', params],
   person: ({ id }: IdParams) => [...QueryKeys.people(), id],
+  personFaces: ({ id }: IdParams) => [...QueryKeys.person({ id }), 'faces'],
   personStatistics: ({ id }: IdParams) => [...QueryKeys.person({ id }), 'statistics'],
 
   // plugins

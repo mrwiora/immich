@@ -3,7 +3,7 @@ import { Kysely } from 'kysely';
 import { DateTime } from 'luxon';
 import { AssetEditAction, MirrorAxis } from 'src/dtos/editing.dto.js';
 import { AssetFaceCreateDto, PersonSearchDto, PersonUserRole } from 'src/dtos/person.dto.js';
-import { AssetFileType, JobName } from 'src/enum.js';
+import { AssetFileType, AssetType, JobName } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { AssetEditRepository } from 'src/repositories/asset-edit.repository.js';
 import { AssetJobRepository } from 'src/repositories/asset-job.repository.js';
@@ -842,6 +842,49 @@ describe(PersonService.name, () => {
 
       const groupIds = await getGroupIds(ctx, asset.id, user.id);
       expect(groupIds.get(faceIds[0])).toBeNull();
+    });
+  });
+
+  describe('getFacesWithAsset', () => {
+    it('should return the faces of a person in the assets of the user', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const { user: user2 } = await ctx.newUser({ clusterGroupId: user.clusterGroupId });
+      const { person } = await ctx.newPerson({ ownerId: user.id });
+      const { asset } = await ctx.newAsset({ ownerId: user.id, type: AssetType.Video, duration: 60_000 });
+      const { asset: foreign } = await ctx.newAsset({ ownerId: user2.id });
+      const { assetFace } = await ctx.newAssetFace({
+        id: newUuid(),
+        assetId: asset.id,
+        personGroupId: person.personGroupId,
+        frameTimestamp: 7500,
+        appearances: [7500, 12_500],
+      });
+      await ctx.newAssetFace({ assetId: foreign.id, personGroupId: person.personGroupId });
+      await ctx.newAssetFace({ assetId: asset.id });
+
+      await expect(sut.getFacesWithAsset(factory.auth({ user }), person.personGroupId)).resolves.toEqual([
+        expect.objectContaining({
+          id: assetFace.id,
+          assetId: asset.id,
+          assetType: AssetType.Video,
+          originalFileName: asset.originalFileName,
+          duration: 60_000,
+          frameTimestamp: 7500,
+          appearances: [7500, 12_500],
+        }),
+      ]);
+    });
+
+    it('should require access to the person', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const { user: user2 } = await ctx.newUser();
+      const { person } = await ctx.newPerson({ ownerId: user2.id });
+
+      await expect(sut.getFacesWithAsset(factory.auth({ user }), person.personGroupId)).rejects.toThrow(
+        'Not found or no person.read access',
+      );
     });
   });
 

@@ -12,6 +12,7 @@ import {
   mutationOptions,
   createInfiniteQuery as tanstackCreateInfiniteQuery,
   createMutation as tanstackCreateMutation,
+  createQueries as tanstackCreateQueries,
   createQuery as tanstackCreateQuery,
   type CreateMutationOptions,
   type DefaultError,
@@ -113,6 +114,9 @@ export const queryClient = createQueryClient();
 
 export const createQuery = ((options: Parameters<typeof tanstackCreateQuery>[0]) =>
   tanstackCreateQuery(options, () => queryClient)) as typeof tanstackCreateQuery;
+
+export const createQueries = ((options: Parameters<typeof tanstackCreateQueries>[0]) =>
+  tanstackCreateQueries(options, () => queryClient)) as typeof tanstackCreateQueries;
 
 export const createInfiniteQuery = ((options: Parameters<typeof tanstackCreateInfiniteQuery>[0]) =>
   tanstackCreateInfiniteQuery(options, () => queryClient)) as typeof tanstackCreateInfiniteQuery;

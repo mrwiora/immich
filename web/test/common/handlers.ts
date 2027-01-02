@@ -296,6 +296,7 @@ export const createHandlers = (data: MockData): Handlers => {
       const person = data.getPerson(params.id);
       return person ? { json: person } : notFound;
     },
+    getPersonFaces: ({ params }) => ({ json: data.getPersonFaces(params.id) }),
     getPersonStatistics: ({ params }) => ({ json: data.personStatistics(params.id) }),
     getClusterGroupUsers: ({ params }) => ({ json: data.clusterGroupUsers(params.id) }),
     getClusterGroupRequests: () => ({ json: data.clusterGroupRequestList({ userId: data.user.id }) }),

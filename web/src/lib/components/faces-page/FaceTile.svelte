@@ -1,21 +1,21 @@
 <script lang="ts">
   import ImageThumbnail from '#lib/components/assets/thumbnail/ImageThumbnail.svelte';
   import { getPeopleThumbnailUrl } from '#lib/utils.ts';
-  import type { FolderFaceResponseDto, PersonResponseDto } from '@immich/sdk';
+  import type { FaceWithAssetResponseDto, PersonResponseDto } from '@immich/sdk';
   import { Text } from '@immich/ui';
   import { t } from 'svelte-i18n';
   import FaceSelectOverlay from './FaceSelectOverlay.svelte';
   import UnassignedFaceThumbnail from './UnassignedFaceThumbnail.svelte';
 
   type Props = {
-    face?: FolderFaceResponseDto;
+    face?: FaceWithAssetResponseDto;
     person: PersonResponseDto | null;
-    count?: number;
+    caption?: string;
     selected: boolean;
     onToggle: () => void;
   };
 
-  const { face, person, count, selected, onToggle }: Props = $props();
+  const { face, person, caption, selected, onToggle }: Props = $props();
 
   const size = '90px';
   const label = $derived(person ? person.name || $t('no_name') : $t('face_unassigned'));
@@ -41,7 +41,7 @@
     <FaceSelectOverlay {label} {selected} {onToggle} />
   </div>
   <Text size="small" class="mt-1 truncate" title={label}>{label}</Text>
-  {#if count}
-    <Text size="tiny" color="muted">{$t('faces_count', { values: { count } })}</Text>
+  {#if caption}
+    <Text size="tiny" color="muted">{caption}</Text>
   {/if}
 </div>

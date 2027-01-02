@@ -1870,6 +1870,8 @@ export type DuplicateResolveDto = {
     groups: DuplicateResolveGroupDto[];
 };
 export type AssetFaceResponseDto = {
+    /** Positions in milliseconds of all sampled video frames the person was seen in */
+    appearances?: number[] | null;
     /** Bounding box X1 coordinate */
     boundingBoxX1: number;
     /** Bounding box X2 coordinate */
@@ -2320,6 +2322,35 @@ export type PersonUpdateDto = {
     name?: string | null;
     /** Restrict the update to the person record of this User ID */
     userId?: string;
+};
+export type FaceWithAssetResponseDto = {
+    /** Positions in milliseconds of all sampled video frames the person was seen in */
+    appearances?: number[] | null;
+    /** ID of the asset the face was found in */
+    assetId: string;
+    assetType: AssetTypeEnum;
+    /** Bounding box X1 coordinate */
+    boundingBoxX1: number;
+    /** Bounding box X2 coordinate */
+    boundingBoxX2: number;
+    /** Bounding box Y1 coordinate */
+    boundingBoxY1: number;
+    /** Bounding box Y2 coordinate */
+    boundingBoxY2: number;
+    /** Video duration in milliseconds (null for images) */
+    duration: number | null;
+    /** Position in milliseconds of the video frame the face was detected in */
+    frameTimestamp?: number | null;
+    /** Face ID */
+    id: string;
+    /** Image height in pixels */
+    imageHeight: number;
+    /** Image width in pixels */
+    imageWidth: number;
+    /** Original file name of the asset */
+    originalFileName: string;
+    person: PersonResponseDto | null;
+    sourceType?: SourceType;
 };
 export type AssetFaceUpdateItem = {
     /** Asset ID */
@@ -3442,29 +3473,6 @@ export type CreateProfileImageResponseDto = {
     profileImagePath: string;
     /** User ID */
     userId: string;
-};
-export type FolderFaceResponseDto = {
-    /** ID of the asset the face was found in */
-    assetId: string;
-    assetType: AssetTypeEnum;
-    /** Bounding box X1 coordinate */
-    boundingBoxX1: number;
-    /** Bounding box X2 coordinate */
-    boundingBoxX2: number;
-    /** Bounding box Y1 coordinate */
-    boundingBoxY1: number;
-    /** Bounding box Y2 coordinate */
-    boundingBoxY2: number;
-    /** Position in milliseconds of the video frame the face was detected in */
-    frameTimestamp?: number | null;
-    /** Face ID */
-    id: string;
-    /** Image height in pixels */
-    imageHeight: number;
-    /** Image width in pixels */
-    imageWidth: number;
-    person: PersonResponseDto | null;
-    sourceType?: SourceType;
 };
 export type WorkflowStepDto = {
     /** Step configuration */
@@ -6829,6 +6837,19 @@ export function updatePerson({ id, personUpdateDto }: {
     })));
 }
 /**
+ * Get person faces
+ */
+export function getPersonFaces({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FaceWithAssetResponseDto[];
+    }>(`/people/${encodeURIComponent(id)}/faces`, {
+        ...opts
+    }));
+}
+/**
  * Merge people
  */
 export function mergePersonLegacy({ id, mergePersonDto }: {
@@ -8526,7 +8547,7 @@ export function getFacesByOriginalPath({ path }: {
 }, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
-        data: FolderFaceResponseDto[];
+        data: FaceWithAssetResponseDto[];
     }>(`/view/folder/faces${QS.query(QS.explode({
         path
     }))}`, {

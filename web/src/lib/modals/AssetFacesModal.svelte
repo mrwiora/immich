@@ -13,7 +13,15 @@
   const { asset, onClose }: Props = $props();
 
   const query = createQuery(() => getFacesQuery(asset.id));
-  const faces = $derived(query.data?.map((face) => ({ ...face, assetId: asset.id, assetType: asset.type })));
+  const faces = $derived(
+    query.data?.map((face) => ({
+      ...face,
+      assetId: asset.id,
+      assetType: asset.type,
+      originalFileName: asset.originalFileName,
+      duration: asset.duration,
+    })),
+  );
 </script>
 
 <FaceGroupModal description={$t('group_asset_faces_description')} {faces} isLoading={query.isPending} {onClose} />

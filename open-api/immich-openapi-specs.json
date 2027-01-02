@@ -11422,6 +11422,66 @@
         "x-immich-state": "Stable"
       }
     },
+    "/people/{id}/faces": {
+      "get": {
+        "description": "Retrieve the newest faces of a person in the assets of the user, with the assets they were found in.",
+        "operationId": "getPersonFaces",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FaceWithAssetResponseDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get person faces",
+        "tags": [
+          "People"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4.0.0"
+          },
+          {
+            "state": "Beta",
+            "version": "v4.0.0"
+          }
+        ],
+        "x-immich-permission": "face.read",
+        "x-immich-state": "Beta"
+      }
+    },
     "/people/{id}/merge": {
       "post": {
         "deprecated": true,
@@ -19413,7 +19473,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/FolderFaceResponseDto"
+                    "$ref": "#/components/schemas/FaceWithAssetResponseDto"
                   },
                   "type": "array"
                 }
@@ -22740,6 +22800,18 @@
       "AssetFaceResponseDto": {
         "description": "Asset face with person",
         "properties": {
+          "appearances": {
+            "description": "Positions in milliseconds of all sampled video frames the person was seen in",
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "boundingBoxX1": {
             "description": "Bounding box X1 coordinate",
             "maximum": 9007199254740991,
@@ -24928,9 +25000,21 @@
         ],
         "type": "object"
       },
-      "FolderFaceResponseDto": {
-        "description": "Face of an asset in a folder",
+      "FaceWithAssetResponseDto": {
+        "description": "Face with the asset it was found in",
         "properties": {
+          "appearances": {
+            "description": "Positions in milliseconds of all sampled video frames the person was seen in",
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "assetId": {
             "description": "ID of the asset the face was found in",
             "format": "uuid",
@@ -24964,6 +25048,15 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "duration": {
+            "description": "Video duration in milliseconds (null for images)",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "frameTimestamp": {
             "description": "Position in milliseconds of the video frame the face was detected in",
             "maximum": 9007199254740991,
@@ -24991,6 +25084,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "originalFileName": {
+            "description": "Original file name of the asset",
+            "type": "string"
+          },
           "person": {
             "anyOf": [
               {
@@ -25012,9 +25109,11 @@
           "boundingBoxX2",
           "boundingBoxY1",
           "boundingBoxY2",
+          "duration",
           "id",
           "imageHeight",
           "imageWidth",
+          "originalFileName",
           "person"
         ],
         "type": "object"

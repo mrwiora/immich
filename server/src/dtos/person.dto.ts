@@ -6,7 +6,7 @@ import { HistoryBuilder } from 'src/decorators.js';
 import { BulkIdsSchema } from 'src/dtos/asset-ids.response.dto.js';
 import { AssetEditActionItem } from 'src/dtos/editing.dto.js';
 import { UserResponseSchema, mapUser } from 'src/dtos/user.dto.js';
-import { AssetTypeSchema, SharingDirectionSchema, SourceTypeSchema } from 'src/enum.js';
+import { AssetType, AssetTypeSchema, SharingDirectionSchema, SourceTypeSchema } from 'src/enum.js';
 import { AssetFaceTable } from 'src/schema/tables/asset-face.table.js';
 import type { ImageDimensions, MaybeDehydrated } from 'src/types.js';
 import { asDateString, asDateTimeString } from 'src/utils/date.js';
@@ -181,6 +181,10 @@ const AssetFaceResponseSchema = z
       .min(0)
       .nullish()
       .describe('Position in milliseconds of the video frame the face was detected in'),
+    appearances: z
+      .array(z.int().min(0))
+      .nullish()
+      .describe('Positions in milliseconds of all sampled video frames the person was seen in'),
     sourceType: SourceTypeSchema.optional(),
     person: PersonResponseSchema.nullable(),
   })
@@ -189,14 +193,16 @@ const AssetFaceResponseSchema = z
 
 export class AssetFaceResponseDto extends createZodDto(AssetFaceResponseSchema) {}
 
-const FolderFaceResponseSchema = AssetFaceResponseSchema.extend({
+const FaceWithAssetResponseSchema = AssetFaceResponseSchema.extend({
   assetId: z.uuidv4().describe('ID of the asset the face was found in'),
   assetType: AssetTypeSchema,
+  originalFileName: z.string().describe('Original file name of the asset'),
+  duration: z.int().min(0).nullable().describe('Video duration in milliseconds (null for images)'),
 })
-  .describe('Face of an asset in a folder')
-  .meta({ id: 'FolderFaceResponseDto' });
+  .describe('Face with the asset it was found in')
+  .meta({ id: 'FaceWithAssetResponseDto' });
 
-export class FolderFaceResponseDto extends createZodDto(FolderFaceResponseSchema) {}
+export class FaceWithAssetResponseDto extends createZodDto(FaceWithAssetResponseSchema) {}
 
 const AssetFaceUpdateItemSchema = z
   .object({
@@ -376,6 +382,7 @@ function mapFacesWithoutPerson(
       assetDimensions ?? { width: face.imageWidth, height: face.imageHeight },
     ),
     frameTimestamp: face.frameTimestamp,
+    appearances: face.appearances,
     sourceType: face.sourceType,
   };
 }
@@ -388,5 +395,23 @@ export function mapFaces(
   return {
     ...mapFacesWithoutPerson(face, edits, assetDimensions),
     person: face.person ? mapPerson(face.person) : null,
+  };
+}
+
+export function mapFaceWithAsset(
+  face: AssetFace & {
+    edits: AssetEditActionItem[];
+    assetType: AssetType;
+    originalFileName: string;
+    duration: number | null;
+  },
+  assetDimensions: ImageDimensions,
+): FaceWithAssetResponseDto {
+  return {
+    ...mapFaces(face, face.edits, assetDimensions),
+    assetId: face.assetId,
+    assetType: face.assetType,
+    originalFileName: face.originalFileName,
+    duration: face.duration,
   };
 }

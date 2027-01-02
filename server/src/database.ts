@@ -308,6 +308,7 @@ export type AssetFace = {
   imageHeight: number;
   imageWidth: number;
   frameTimestamp: number | null;
+  appearances: number[] | null;
   personGroupId: string | null;
   sourceType: SourceType;
   person?: ShallowDehydrateObject<Person> | null;
